@@ -17,6 +17,7 @@ import type { McpOutputSchemaProfile } from "../contracts/mcpSchemaPresentation.
 
 export interface AppConfig {
   readonly mcpToolFamilies?: readonly McpToolFamilies[number][];
+  readonly mcpExcludedTools?: readonly string[];
   readonly mcpMaxResponseBytes?: number;
   readonly mcpMaxInputElements?: number;
   readonly mcpOutputSchemaProfile?: McpOutputSchemaProfile;

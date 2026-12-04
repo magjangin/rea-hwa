@@ -19,6 +19,11 @@ import {
   COMPACT_INPUT_SCHEMA_PRESENTATION,
 } from "../contracts/mcpSchemaPresentation.js";
 
+const excludedToolsByServer = new WeakMap<
+  EvidenceMcpServer,
+  ReadonlySet<string>
+>();
+
 /** Canonical composition retains the constructor's existing identity defaults. */
 export class EvidenceMcpServer extends EvidenceMcpServerCore {
   constructor(
@@ -32,6 +37,7 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
     ),
     identity?: ReturnType<typeof createCatalogIdentity>,
     advertisedToolFamilies: ReadonlySet<string> | undefined = undefined,
+    excludedTools: ReadonlySet<string> | undefined = undefined,
   ) {
     super(
       info,
@@ -48,6 +54,8 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
         ),
       advertisedToolFamilies,
     );
+    if (excludedTools !== undefined)
+      excludedToolsByServer.set(this, excludedTools);
   }
 
   /**
@@ -56,6 +64,7 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
    * cannot direct agents to calls that always fail.
    */
   override advertisesTool(name: string): boolean {
+    if (excludedToolsByServer.get(this)?.has(name) === true) return false;
     return isToolFamilyAdvertised(
       this.advertisedToolFamilies,
       toolFamilyId(name),

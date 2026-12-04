@@ -116,6 +116,9 @@ export const parseConfig = (
     ...(env.REA_MCP_TOOL_FAMILIES === undefined
       ? {}
       : { mcpToolFamilies: env.REA_MCP_TOOL_FAMILIES }),
+    ...(env.REA_MCP_EXCLUDE_TOOLS === undefined
+      ? {}
+      : { mcpExcludedTools: env.REA_MCP_EXCLUDE_TOOLS }),
     ...(env.REA_MCP_MAX_RESPONSE_BYTES === undefined
       ? {}
       : { mcpMaxResponseBytes: env.REA_MCP_MAX_RESPONSE_BYTES }),

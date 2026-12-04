@@ -33,6 +33,7 @@ import { FridaInstrumentationService } from "../application/frida/FridaInstrumen
 import { EvidenceMcpServer } from "./EvidenceMcpServer.js";
 import { catalogIdentityForToolFamilies } from "../contracts/catalog/catalogIdentity.js";
 import { parseMcpToolFamilies } from "../config/mcpToolFamilies.js";
+import { parseMcpExcludedTools } from "../config/mcpExcludedTools.js";
 import { parseMcpToolCatalogProfile } from "../config/mcpToolCatalogProfile.js";
 import { createToolResultDelivery } from "./toolResult.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
@@ -99,6 +100,7 @@ const createMcpServer = (
   compactPresentation: CompactInputSchemaPresentation,
   outputSchemaProfile: McpOutputSchemaProfile,
   advertisedToolFamilies: ReadonlySet<string> | undefined,
+  excludedTools: ReadonlySet<string> | undefined,
   inputElementBudget: string | undefined,
 ): EvidenceMcpServer => {
   const configured = parseMcpInputBudget(inputElementBudget);
@@ -111,8 +113,11 @@ const createMcpServer = (
     {
       capabilities: {},
       maxToolInputElements: configured.value,
-      instructions: serverInstructions(session !== undefined, (tool) =>
-        isToolFamilyAdvertised(advertisedToolFamilies, toolFamilyId(tool)),
+      instructions: serverInstructions(
+        session !== undefined,
+        (tool) =>
+          isToolFamilyAdvertised(advertisedToolFamilies, toolFamilyId(tool)) &&
+          !(excludedTools?.has(tool) ?? false),
       ),
     },
     session === undefined
@@ -127,6 +132,7 @@ const createMcpServer = (
       advertisedToolFamilies,
     ),
     advertisedToolFamilies,
+    excludedTools,
   );
 };
 
@@ -156,6 +162,7 @@ export const createServer = (
   );
   if (!catalogProfile.ok) throw catalogProfile.error;
   const advertisedToolFamilies = selectAdvertisedToolFamilies(environment);
+  const excludedTools = selectExcludedTools(environment);
   const providerEnvironment = snapshotEnvironment(
     options.providerEnvironment ?? environment,
     host.platform,
@@ -246,6 +253,7 @@ export const createServer = (
       compactInputPresentation,
       selectedOutputSchemaProfile,
       advertisedToolFamilies,
+      excludedTools,
       environment.REA_MCP_MAX_INPUT_ELEMENTS,
     );
   server.analysisSettings = analysisSettings;
@@ -637,4 +645,14 @@ const selectAdvertisedToolFamilies = (
   const configured = parseMcpToolFamilies(environment.REA_MCP_TOOL_FAMILIES);
   if (!configured.ok) throw configured.error;
   return configured.value === undefined ? undefined : new Set(configured.value);
+};
+
+const selectExcludedTools = (
+  environment: Readonly<NodeJS.ProcessEnv>,
+): ReadonlySet<string> | undefined => {
+  const configured = parseMcpExcludedTools(environment.REA_MCP_EXCLUDE_TOOLS);
+  if (!configured.ok) throw configured.error;
+  return configured.value === undefined || configured.value.length === 0
+    ? undefined
+    : new Set(configured.value);
 };

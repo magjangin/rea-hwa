@@ -156,6 +156,10 @@ export const runDeferred = async (
     config.mcpToolFamilies === undefined
       ? undefined
       : new Set(config.mcpToolFamilies);
+  const excludedTools =
+    config.mcpExcludedTools === undefined
+      ? undefined
+      : new Set(config.mcpExcludedTools);
   const servers = new OwnedMcpServers<DeferredEvidenceMcpServer>();
   let handle: McpServerHandle | undefined;
   let attempt: Promise<void> | undefined;
@@ -239,6 +243,7 @@ export const runDeferred = async (
                 compactPresentation: COMPACT_INPUT_SCHEMA_PRESENTATION,
                 outputProfile: config.mcpOutputSchemaProfile,
                 toolFamilies,
+                excludedTools,
                 identity: {
                   ...catalog.identity,
                   digests: deferredCatalogDigests(

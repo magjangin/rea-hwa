@@ -69,27 +69,31 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
       readonly compactPresentation?: CompactInputSchemaPresentation | undefined;
       readonly identity?: RecordedMcpCatalog["identity"] | undefined;
       readonly toolFamilies?: ReadonlySet<string> | undefined;
+      readonly excludedTools?: ReadonlySet<string> | undefined;
       /** Serve build-recorded compact output advertisements instead of omitting outputs. */
       readonly outputProfile?: "off" | "compact" | undefined;
     } = {},
   ) {
     const families = options.toolFamilies;
+    const excluded = options.excludedTools;
+    const scoped = families !== undefined || excluded !== undefined;
     const recordedCompactTools =
       options.outputProfile === "compact"
         ? new Set(Object.keys(catalog.compactOutputSchemas ?? {}))
         : undefined;
-    const advertisesTool = (tool: string) =>
+    const familyAdvertisesTool = (tool: string) =>
       isToolFamilyAdvertised(families, catalog.toolFamilies[tool]);
+    const advertisesTool = (tool: string) =>
+      familyAdvertisesTool(tool) && !(excluded?.has(tool) ?? false);
     super(
       catalog.info,
       {
         // For a scoped connection the SDK advertises the capabilities of the
         // admitted registrations, including whether there are any prompts.
-        capabilities: families === undefined ? catalog.capabilities : {},
-        instructions:
-          families === undefined
-            ? catalog.instructions
-            : serverInstructions(true, advertisesTool),
+        capabilities: scoped ? {} : catalog.capabilities,
+        instructions: scoped
+          ? serverInstructions(true, advertisesTool)
+          : catalog.instructions,
         ...(options.maximumInputElements === undefined
           ? {}
           : { maxToolInputElements: options.maximumInputElements }),
@@ -103,9 +107,7 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
       options.outputProfile === "compact" ? "recorded" : "off",
       // Scoped digests belong to the canonical runtime, which attaches them
       // before serving any tool or prompt that can report an identity.
-      families === undefined
-        ? (options.identity ?? catalog.identity)
-        : undefined,
+      scoped ? undefined : (options.identity ?? catalog.identity),
       families,
       recordedCompactTools,
     );
@@ -196,7 +198,7 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
       if (families !== undefined) {
         const required = catalog.promptRequirements[name];
         if (required === undefined) throw new Error(SERVER_START_FAILED);
-        if (!required.every(advertisesTool)) continue;
+        if (!required.every(familyAdvertisesTool)) continue;
       }
       let binding: DeferredPrompt;
       const argsSchema = promptArgumentsSchema(

@@ -18,6 +18,10 @@ import {
   type McpOutputSchemaProfile,
   COMPACT_INPUT_SCHEMA_PRESENTATION,
 } from "../contracts/mcpSchemaPresentation.js";
+import {
+  DEFAULT_MCP_TOOLS_LIST_PAGE_BUDGET,
+  type McpToolsListPageBudget,
+} from "../config/mcpToolsListPageBudget.js";
 
 const excludedToolsByServer = new WeakMap<
   EvidenceMcpServer,
@@ -37,6 +41,7 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
     ),
     identity?: ReturnType<typeof createCatalogIdentity>,
     advertisedToolFamilies: ReadonlySet<string> | undefined = undefined,
+    toolsListPageBudget: McpToolsListPageBudget = DEFAULT_MCP_TOOLS_LIST_PAGE_BUDGET,
     excludedTools: ReadonlySet<string> | undefined = undefined,
   ) {
     super(
@@ -53,6 +58,8 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
           advertisedToolFamilies,
         ),
       advertisedToolFamilies,
+      undefined,
+      toolsListPageBudget,
     );
     if (excludedTools !== undefined)
       excludedToolsByServer.set(this, excludedTools);

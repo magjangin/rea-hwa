@@ -1,7 +1,14 @@
 import { z } from "zod";
+import { ok } from "../result.js";
 import { digestSchema, prefixedDigestSchema } from "../digests.js";
-import { analysisViewCoverageSchema } from "./analysisViewCoverage.js";
+import {
+  analysisViewCoverageSchema,
+  boundedViewLimitations,
+  completeWithinViewCoverage,
+} from "./analysisViewCoverage.js";
 import { summaryViewSchema } from "./analysisViewShape.js";
+import type { AnalysisViewParent } from "./analysisViewParent.js";
+import { viewParentIdentity } from "./viewParentIdentity.js";
 
 export const artifactSchema = z.strictObject({
   path: z
@@ -28,3 +35,74 @@ export const summaryViewResultBase = {
   view: summaryViewSchema,
   ...viewResultBaseFields,
 } as const;
+
+/** Bind a producer's retained summary to its operation and the shared Evidence fields. */
+export const producerSummarySchema = <
+  Operation extends string,
+  Summary extends z.ZodType,
+>(
+  operation: Operation,
+  summary: Summary,
+) =>
+  z.strictObject({
+    ...summaryViewResultBase,
+    parent_operation: z.literal(operation),
+    summary,
+  });
+
+/** Keep common kind dispatch and validate the ordered page variants. */
+export const viewPageVariants = <
+  Kind extends string,
+  const Pages extends readonly z.ZodType<unknown, { kind: Kind }>[],
+>(
+  kind: z.ZodLiteral<Kind>,
+  ...pages: Pages
+) => z.object({ kind }).passthrough().pipe(z.union(pages));
+
+/** Project artifact identity, summary context, and coverage of retained members. */
+export const artifactSummaryViewFields = <
+  Context extends { readonly artifact: z.output<typeof artifactSchema> },
+>(
+  view: z.output<typeof summaryViewSchema>,
+  context: Context,
+  examined = 1,
+) => ({
+  kind: "summary" as const,
+  view,
+  artifact: { path: context.artifact.path, sha256: context.artifact.sha256 },
+  summary: context,
+  coverage: completeWithinViewCoverage(examined),
+});
+
+/** Publish a retained artifact summary with the producer's bounded limitations. */
+export const artifactSummaryView = <
+  Operation extends string,
+  Summary extends { readonly artifact: z.output<typeof artifactSchema> },
+>(
+  parent: AnalysisViewParent,
+  view: z.output<typeof summaryViewSchema>,
+  options: {
+    readonly operation: Operation;
+    readonly summary: Summary;
+    readonly examined: number;
+    readonly reportLimitations: readonly string[];
+    readonly requiredLimitations?: readonly string[];
+  },
+) => {
+  const { artifact, ...fields } = artifactSummaryViewFields(
+    view,
+    options.summary,
+    options.examined,
+  );
+  return ok({
+    ...viewParentIdentity(parent, options.operation),
+    artifact,
+    limitations: boundedViewLimitations(
+      parent,
+      options.reportLimitations,
+      options.requiredLimitations,
+    ),
+    unknowns: [],
+    ...fields,
+  });
+};

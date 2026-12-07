@@ -47,6 +47,11 @@ and session semantics across adapters. Pin toolchain in [.nvmrc](.nvmrc) and
 - `npm run test:local -- PATH...` / `npm run test:focused -- PATH...`
 - `npm run check:fast` / `npm run check:pr` / `npm run docs:check`
 
+## Onboarding & User-Facing Copy
+
+- Keep `npx rea-agents setup` / `npx rea-agents@latest setup` working and self-repairing for stale registrations (changing this requires a maintainer decision).
+- Write user-facing onboarding text (README quick starts, setup/update/doctor output) in plain language for non-developers; name the one command to run next and note when they can ask their agent. Keep technical detail in reference docs and JSON fields, and follow [recovery design](docs/development/tool-design.md#design-recovery-around-the-failure) when user decisions are needed.
+
 ## Documentation Routing
 
 | Area         | Document                                                        | Covers                                                 |

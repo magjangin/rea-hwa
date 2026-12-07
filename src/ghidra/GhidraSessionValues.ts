@@ -69,6 +69,7 @@ const sessionInfoSchema = z
     read_only: z.boolean(),
     analysis_complete: z.boolean().nullable(),
     existing_project: z.literal(true).optional(),
+    auto_analysis_skipped: z.literal(true).optional(),
     analysis_timed_out: z.boolean(),
     /** Program Information attributes; absent load state remains unknown. */
     pdb: z
@@ -219,6 +220,7 @@ export const parseGhidraSessionInfo = (
     readonly targetSha256: string;
     readonly expectedReadOnly?: boolean;
     readonly expectedExistingProject?: boolean;
+    readonly expectedAutoAnalysisSkipped?: boolean;
     readonly expectedLanguageId?: string;
     readonly expectedCompilerSpecId?: string;
     readonly expectedImageBase?: string;
@@ -249,11 +251,18 @@ export const parseGhidraSessionInfo = (
     ) ||
     (expected.expectedExistingProject === true
       ? parsed.data.existing_project !== true ||
+        parsed.data.auto_analysis_skipped !== undefined ||
         parsed.data.analysis_complete !== null ||
         parsed.data.analysis_timed_out
-      : parsed.data.existing_project !== undefined ||
-        parsed.data.analysis_complete === null ||
-        parsed.data.analysis_complete === parsed.data.analysis_timed_out)
+      : expected.expectedAutoAnalysisSkipped === true
+        ? parsed.data.existing_project !== undefined ||
+          parsed.data.auto_analysis_skipped !== true ||
+          parsed.data.analysis_complete !== false ||
+          parsed.data.analysis_timed_out
+        : parsed.data.existing_project !== undefined ||
+          parsed.data.auto_analysis_skipped !== undefined ||
+          parsed.data.analysis_complete === null ||
+          parsed.data.analysis_complete === parsed.data.analysis_timed_out)
   )
     return err(new GhidraAdmissionError("handshake_identity"));
   return ok(parsed.data);

@@ -45,8 +45,11 @@ const cancelGraceClause = (cancelGrace: GhidraCancelGrace | undefined) =>
 /** Health limitations shared by every fresh-import Ghidra capability. */
 const healthLimitations = (
   cancelGrace: GhidraCancelGrace | undefined,
+  autoAnalysisSkipped = false,
 ): readonly string[] => [
-  "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+  autoAnalysisSkipped
+    ? "Ghidra default auto-analysis was skipped (REA_GHIDRA_ANALYSIS_MODE=seed-only, -noanalysis); only seeded addresses from REA_GHIDRA_SEED_FILE and loader-created symbols were disassembled or defined. Function inventories, strings, callers, and cross-references reflect partial coverage only."
+    : "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
   "Ghidra Program checkpoint mode is disabled: closing discards metadata edits; original executable bytes are unchanged. For stock ELF/PE/Mach-O on Linux/macOS, set REA_GHIDRA_CHECKPOINT_DIR to a private absolute directory before starting REA (restart MCP after changing its startup environment).",
   `Cancelling an active Ghidra read request stops only that request when Ghidra answers it ${cancelGraceClause(cancelGrace)}. Cancelling an active edit (${[...GHIDRA_MUTATING_OPERATIONS].join(", ")}), or a read Ghidra does not answer in time, terminates the ephemeral database and discards session annotations; the selected target remains open and the next provider query imports the original artifact again.`,
 ];
@@ -71,6 +74,7 @@ export type GhidraSessionSource =
 export const ghidraHealthLimitations = (
   source: GhidraSessionSource = "fresh-import",
   cancelGrace?: GhidraCancelGrace,
+  autoAnalysisSkipped = false,
 ): readonly string[] =>
   source === "existing-project"
     ? [
@@ -84,7 +88,7 @@ export const ghidraHealthLimitations = (
           "REA saves initial completed analysis and metadata changes on normal close (close_binary in MCP). A failed save retains the live session for close retry. Sessions can share a target; a save is refused when another session saved first, and its edits must be reapplied after reopening. Cancellation or process failure can lose changes after the last successful save; unfinished initial auto-analysis is not resumable.",
           "The live project is a temporary working copy. Checkpoints persist in REA_GHIDRA_CHECKPOINT_DIR; source executables and caller-selected source projects are not modified.",
         ]
-      : healthLimitations(cancelGrace);
+      : healthLimitations(cancelGrace, autoAnalysisSkipped);
 
 const stringInventoryLimitation =
   "Only Ghidra-defined string Data is observed; packed or undefined string bytes may be absent. Completeness applies to that inventory, and an empty search does not establish that text is absent from the artifact. If an address is known, use read_bytes and xrefs to inspect bytes and references.";
@@ -160,8 +164,9 @@ export const ghidraNotInListingLimitation = (
 export const ghidraSessionCommonLimitations = (
   source: GhidraSessionSource = "fresh-import",
   cancelGrace?: GhidraCancelGrace,
+  autoAnalysisSkipped = false,
 ): readonly string[] => [
-  ...ghidraHealthLimitations(source, cancelGrace),
+  ...ghidraHealthLimitations(source, cancelGrace, autoAnalysisSkipped),
   "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
 ];
 

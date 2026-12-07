@@ -1724,6 +1724,7 @@ export class GhidraClient {
         this.#options.existingProject === true ||
         this.#options.transport === "authenticated-loopback-tcp",
       expectedExistingProject: this.#options.existingProject === true,
+      expectedAutoAnalysisSkipped: this.#options.autoAnalysisSkipped === true,
       providerVersion: this.#options.providerVersion,
       profileDigest: this.#options.profileDigest,
       targetSha256: this.#options.targetSha256,

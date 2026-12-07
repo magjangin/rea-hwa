@@ -6,6 +6,7 @@ import type {
 import { createFunctionCoordinateContext } from "../domain/native/functionCoordinateContext.js";
 import type { JsonValue } from "../domain/jsonValue.js";
 import { createAnalysisProfile } from "../domain/analysisProfile.js";
+import type { GhidraAnalysisMode } from "../config/ghidraAnalysisMode.js";
 import type { GhidraLanguageOverride } from "../config/ghidraLanguageOverride.js";
 import type { BinaryTarget } from "../domain/binaryTargetTypes.js";
 import { cancelledBy, unsupportedTarget } from "../domain/analysisErrorCore.js";
@@ -102,9 +103,12 @@ const languageOverrideConflict = (
  * Analysis policy shared by lanes that import one file image through
  * BinaryLoader. Each lane adds its own loader, language, and entry facts.
  */
+export const GHIDRA_SEED_ONLY_ANALYZER_PRESET = "ghidra-seed-only";
+
 const binaryLoaderPolicy = (
   target: Extract<BinaryTarget, { format: "raw-binary" | "gamecube-dol" }>,
   installation: GhidraInstallationInspection,
+  analysisMode?: GhidraAnalysisMode,
 ): Readonly<Record<string, JsonValue>> => ({
   target_kind: target.kind,
   target_format: target.format,
@@ -113,9 +117,11 @@ const binaryLoaderPolicy = (
   import_mode: "ephemeral-source-immutable",
   ...sharedAnalysisSemantics(),
   no_return_repair:
-    installation.platform === "win32"
-      ? "disabled-windows-p0"
-      : "returning-imports-decoded-return",
+    analysisMode === "seed-only"
+      ? "disabled-no-analysis"
+      : installation.platform === "win32"
+        ? "disabled-windows-p0"
+        : "returning-imports-decoded-return",
   process_launch:
     installation.platform === "win32"
       ? "official-headless-script"
@@ -132,6 +138,7 @@ export const resolveGhidraAnalysisProfile = async (
   signal?: AbortSignal,
   languageOverride?: GhidraLanguageOverride,
   disabledAnalyzers?: readonly string[],
+  analysisMode?: GhidraAnalysisMode,
 ): Promise<Result<AnalysisProfileResolution, AnalysisError>> => {
   if (signal?.aborted === true)
     return Promise.resolve(err(cancelledBy("open_binary", signal)));
@@ -169,12 +176,14 @@ export const resolveGhidraAnalysisProfile = async (
   const createProfile = (parameters: Readonly<Record<string, JsonValue>>) =>
     createGhidraProfile(provider, parameters, target);
   const analyzerParameters =
-    disabledAnalyzers === undefined || disabledAnalyzers.length === 0
-      ? { analyzer_preset: "ghidra-default" }
-      : {
-          analyzer_preset: ghidraDisabledAnalyzerPreset(disabledAnalyzers),
-          analysis_options: { disabled_analyzers: [...disabledAnalyzers] },
-        };
+    analysisMode === "seed-only"
+      ? { analyzer_preset: GHIDRA_SEED_ONLY_ANALYZER_PRESET }
+      : disabledAnalyzers === undefined || disabledAnalyzers.length === 0
+        ? { analyzer_preset: "ghidra-default" }
+        : {
+            analyzer_preset: ghidraDisabledAnalyzerPreset(disabledAnalyzers),
+            analysis_options: { disabled_analyzers: [...disabledAnalyzers] },
+          };
   if (target.format === "gamecube-dol") {
     // The DOL admission owns the processor family; only a BE32 PowerPC variant may replace the stock language.
     const reason = ghidraDolLanguageUnsupportedReason(languageOverride);
@@ -194,7 +203,7 @@ export const resolveGhidraAnalysisProfile = async (
     return Promise.resolve(
       ok({
         profile: createProfile({
-          ...binaryLoaderPolicy(target, installation),
+          ...binaryLoaderPolicy(target, installation, analysisMode),
           loader: "BinaryLoader",
           language_id: language.languageId,
           compiler_spec_id: language.compilerSpecId ?? "language-default",
@@ -230,7 +239,7 @@ export const resolveGhidraAnalysisProfile = async (
     return Promise.resolve(
       ok({
         profile: createProfile({
-          ...binaryLoaderPolicy(target, installation),
+          ...binaryLoaderPolicy(target, installation, analysisMode),
           loader: "BinaryLoader",
           language_id: language.languageId,
           compiler_spec_id: language.compilerSpecId,
@@ -342,9 +351,11 @@ export const resolveGhidraAnalysisProfile = async (
             ? readOnlyLoaderRelocationSemantics
             : loaderRelocationSemantics,
         no_return_repair:
-          installation.platform === "win32"
-            ? "disabled-windows-p0"
-            : "returning-imports-decoded-return",
+          analysisMode === "seed-only"
+            ? "disabled-no-analysis"
+            : installation.platform === "win32"
+              ? "disabled-windows-p0"
+              : "returning-imports-decoded-return",
         process_launch:
           installation.platform === "win32"
             ? "official-headless-script"

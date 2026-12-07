@@ -79,6 +79,8 @@ export interface GhidraClientOptions {
   readonly targetPath: string;
   readonly targetSha256: string;
   readonly existingProject?: boolean;
+  /** True when fresh import ran with `-noanalysis` (seed-only mode). */
+  readonly autoAnalysisSkipped?: boolean;
   readonly checkpoint?: GhidraCheckpointSelection;
   /** Bound on a checkpoint save's wait for another session; absent keeps the default. */
   readonly checkpointSaveWait?: GhidraCheckpointSaveWait;

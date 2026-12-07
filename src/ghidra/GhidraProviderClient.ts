@@ -48,6 +48,7 @@ import {
   ghidraProfilePinnedLanguage,
   sameGhidraDisabledAnalyzers,
   sameGhidraLanguageOverride,
+  GHIDRA_SEED_ONLY_ANALYZER_PRESET,
 } from "./GhidraAnalysisProfile.js";
 import {
   ghidraDisabledAnalyzerFailure,
@@ -588,6 +589,17 @@ export const createGhidraProviderClient = (input: {
         "The committed analysis profile and REA_GHIDRA_DISABLED_ANALYZERS differ; reopen the target to resolve a new profile.",
       ),
     );
+  const autoAnalysisSkipped = config.ghidraAnalysisMode === "seed-only";
+  const profileSeedOnly =
+    committedProfile.parameters.analyzer_preset ===
+    GHIDRA_SEED_ONLY_ANALYZER_PRESET;
+  if (autoAnalysisSkipped !== profileSeedOnly)
+    return err(
+      ghidraProfileConflict(
+        "open_binary",
+        "The committed analysis profile and REA_GHIDRA_ANALYSIS_MODE differ; reopen the target to resolve a new profile.",
+      ),
+    );
 
   const invalidProfile = validateGhidraExtensionProfile(
     extensions,
@@ -791,6 +803,7 @@ export const createGhidraProviderClient = (input: {
       ...(config.ghidraDisabledAnalyzers === undefined
         ? {}
         : { disabledAnalyzers: config.ghidraDisabledAnalyzers }),
+      ...(autoAnalysisSkipped ? { autoAnalysisSkipped: true as const } : {}),
       ...(launcherDecompileTimeout === undefined
         ? {}
         : { decompileTimeoutSeconds: launcherDecompileTimeout }),
@@ -806,6 +819,7 @@ export const createGhidraProviderClient = (input: {
     transport: defaultGhidraTransport(installation.platform),
     providerVersion: prerequisites.value.providerVersion,
     profileDigest: committedProfile.digest,
+    ...(autoAnalysisSkipped ? { autoAnalysisSkipped: true as const } : {}),
     ...(["dos-mz", "dos-com"].includes(target.format)
       ? {
           expectedLanguageId: "x86:LE:16:Real Mode",
@@ -1077,6 +1091,7 @@ export const createGhidraProviderClient = (input: {
   const commonLimitations = ghidraSessionCommonLimitations(
     projection.source,
     cancelGrace,
+    autoAnalysisSkipped,
   );
   const projectExecution = (
     operation: AnalysisOperation,
@@ -1234,7 +1249,11 @@ export const createGhidraProviderClient = (input: {
           createAnalysisExecution(started.value, committedProfile.provider, {
             analysisProfile: committedProfile,
             ...sessionScopedLimitations(
-              ghidraHealthLimitations(projection.source, cancelGrace),
+              ghidraHealthLimitations(
+                projection.source,
+                cancelGrace,
+                autoAnalysisSkipped,
+              ),
               [],
               sessionLimitations(operation),
             ),

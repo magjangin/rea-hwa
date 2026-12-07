@@ -834,6 +834,9 @@ public final class ReaGhidraBridge extends HeadlessScript {
         if (descriptor.existingProject) {
             result.add("analysis_complete", JsonNull.INSTANCE);
             result.addProperty("existing_project", true);
+        } else if (descriptor.autoAnalysisSkipped) {
+            result.addProperty("analysis_complete", false);
+            result.addProperty("auto_analysis_skipped", true);
         } else result.addProperty("analysis_complete", !timedOut);
         result.addProperty("analysis_timed_out", timedOut);
         result.add("capabilities", GSON.toJsonTree(
@@ -8426,6 +8429,8 @@ public final class ReaGhidraBridge extends HeadlessScript {
             keys.add("decompile_timeout_seconds");
         if (parsed.isJsonObject() && parsed.getAsJsonObject().has("existing_project"))
             keys.add("existing_project");
+        if (parsed.isJsonObject() && parsed.getAsJsonObject().has("auto_analysis_skipped"))
+            keys.add("auto_analysis_skipped");
         if (parsed.isJsonObject() && parsed.getAsJsonObject().has("entry_context_register"))
             keys.add("entry_context_register");
         JsonObject object = requireObject(parsed, keys);
@@ -8453,6 +8458,7 @@ public final class ReaGhidraBridge extends HeadlessScript {
             object.has("analysis_extensions") ? object.getAsJsonArray("analysis_extensions") : new JsonArray(),
             decompileTimeout,
             object.has("existing_project") && requireBoolean(object, "existing_project"),
+            object.has("auto_analysis_skipped") && requireBoolean(object, "auto_analysis_skipped"),
             entryContext
         );
     }
@@ -9013,6 +9019,7 @@ public final class ReaGhidraBridge extends HeadlessScript {
         JsonArray analysisExtensions,
         int decompileTimeoutSeconds,
         boolean existingProject,
+        boolean autoAnalysisSkipped,
         List<String> entryContextRegisters
     ) {
         /** Existing projects and Windows (non-unix-socket) sessions have no mutation or checkpoint authority. */

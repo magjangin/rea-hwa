@@ -472,6 +472,7 @@ export class GhidraProvider implements AnalysisProviderCandidate {
       options?.signal,
       this.config.ghidraLanguageOverride,
       this.config.ghidraDisabledAnalyzers,
+      this.config.ghidraAnalysisMode,
     );
     if (!resolved.ok || resolved.value.profile === null) return resolved;
     const override = this.config.ghidraLanguageOverride;
@@ -550,7 +551,8 @@ export class GhidraProvider implements AnalysisProviderCandidate {
         baseProfile.parameters.psp_extension !== undefined ||
         seeds.value !== undefined ||
         this.config.ghidraLanguageOverride !== undefined ||
-        this.config.ghidraDisabledAnalyzers !== undefined)
+        this.config.ghidraDisabledAnalyzers !== undefined ||
+        this.config.ghidraAnalysisMode !== undefined)
     )
       return err(
         new ConfigurationError(

@@ -281,6 +281,8 @@ export interface GhidraHeadlessLauncherOptions {
   readonly languageOverride?: GhidraLanguageOverride;
   /** Auto-analyzers disabled before default auto-analysis, as configured. */
   readonly disabledAnalyzers?: readonly string[];
+  /** Skip whole-program auto-analysis (`-noanalysis`, seed-only import mode). */
+  readonly autoAnalysisSkipped?: boolean;
   /** Per-function native decompiler limit passed to the bridge; absent is unbounded. */
   readonly decompileTimeoutSeconds?: number;
   /** Caller seeds committed by the analysis profile, applied before analysis. */
@@ -448,6 +450,9 @@ export class GhidraHeadlessLauncher implements GhidraLauncher {
           provider_version: session.providerVersion,
           profile_digest: session.profileDigest,
           ...(existingProject === undefined ? {} : { existing_project: true }),
+          ...(this.options.autoAnalysisSkipped === true
+            ? { auto_analysis_skipped: true }
+            : {}),
           ...(this.options.decompileTimeoutSeconds === undefined
             ? {}
             : {
@@ -534,6 +539,9 @@ export class GhidraHeadlessLauncher implements GhidraLauncher {
         ...(this.options.disabledAnalyzers === undefined
           ? {}
           : { disabledAnalyzers: this.options.disabledAnalyzers }),
+        ...(this.options.autoAnalysisSkipped === true
+          ? { autoAnalysisSkipped: true as const }
+          : {}),
       });
       const scriptCommand = ghidraHeadlessCommand({
         environment: this.options.environment,
@@ -865,6 +873,8 @@ export interface GhidraHeadlessArgumentOptions {
   readonly elfImageBase?: string;
   /** Auto-analyzers disabled by the pre-analysis options script. */
   readonly disabledAnalyzers?: readonly string[];
+  /** Skip whole-program auto-analysis (`-noanalysis`, seed-only import mode). */
+  readonly autoAnalysisSkipped?: boolean;
   /** Canonical seed snapshot passed to the pre-analysis seed script. */
   readonly seedPath?: string;
 }
@@ -884,6 +894,7 @@ type ExistingProjectOptions = Pick<
   | "elfImageBase"
   | "seedPath"
   | "disabledAnalyzers"
+  | "autoAnalysisSkipped"
 > & { readonly analysisSeeds?: GhidraSeedCommitment };
 
 /** Admit existing-project compatibility before any runtime writes. */
@@ -921,7 +932,8 @@ const validateExistingProjectOptions = (
     if (
       options.seedPath !== undefined ||
       options.analysisSeeds !== undefined ||
-      (options.disabledAnalyzers?.length ?? 0) > 0
+      (options.disabledAnalyzers?.length ?? 0) > 0 ||
+      options.autoAnalysisSkipped === true
     )
       throw new GhidraAdmissionError("existing_project_analysis");
   }
@@ -1108,7 +1120,10 @@ export const ghidraHeadlessArguments = (
     // when the project was imported, outside this session's startup deadline.
     ...(existing === undefined
       ? [
-          ...(options.packedProgramPath === undefined ? [] : ["-noanalysis"]),
+          ...(options.packedProgramPath === undefined &&
+          options.autoAnalysisSkipped !== true
+            ? []
+            : ["-noanalysis"]),
           "-readOnly",
           "-deleteProject",
         ]
@@ -1183,6 +1198,7 @@ export const ghidraHeadlessArguments = (
         ]),
     ...(existing !== undefined ||
     options.packedProgramPath !== undefined ||
+    options.autoAnalysisSkipped === true ||
     (options.platform ?? HOST_PLATFORM.platform) === "win32"
       ? []
       : [

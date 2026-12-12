@@ -44,6 +44,7 @@ function attempt(
     let stderr = "";
     const proc = spawn(cmd as string, [...prefix, ...args], {
       env: process.env,
+      windowsHide: true,
     });
     proc.stdout?.on("data", (d: Buffer) => {
       stdout += d.toString("utf8");

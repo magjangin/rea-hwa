@@ -24,6 +24,7 @@ export const execFileBoundedOutput = (
       child = spawn(executable, [...args], {
         env: options.env,
         stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
       });
     } catch (cause) {
       const code = launcherFailureOf(cause)?.code;

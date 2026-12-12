@@ -270,6 +270,7 @@ export const execFileBytes = (
           command,
           [...arguments_],
           {
+            windowsHide: true,
             ...execOptions,
             ...(signal === undefined ? {} : { signal }),
             ...(timeout === undefined ? {} : { timeout }),
@@ -333,6 +334,7 @@ const startStoppableCommand = (
   // bounded capture here so overflow stops the root without discarding the
   // pipe lifetime of descendants still using caller-owned temporary files.
   const child = spawn(command, [...arguments_], {
+    windowsHide: true,
     ...execOptions,
     stdio:
       lifetimePipe === true

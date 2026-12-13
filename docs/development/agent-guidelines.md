@@ -144,6 +144,11 @@ Required agent routing workflow:
 3. **Open the Slice**: Call `open_binary` targeting the generated slice PE
    (`<name>.dll`), then inspect the target function with `procedure_pseudo_code`
    or `procedure_assembly` using the printed VA.
+4. **Alternative — Ghidra Seed-Only Mode**: When running Ghidra directly on a
+   large binary with known entry/function addresses, set
+   `REA_GHIDRA_ANALYSIS_MODE=seed-only` with `REA_GHIDRA_SEED_FILE` to pass
+   `-noanalysis` and skip whole-program auto-analysis. To trim MCP context
+   tokens, set `REA_MCP_EXCLUDE_TOOLS` to a comma-separated list of tool names.
 
 ## Development
 

@@ -67,10 +67,11 @@ When encountering a PE binary larger than **10MB** or any Unity `GameAssembly.dl
 - The two scripts intentionally duplicate the `script.json` name loading and class/method lookup. Tests run them with `python -I`
   (isolated mode, no script directory on `sys.path`), so each script stays self-contained and relocatable. Change both together.
 - Function ends come from `.pdata` unwind chains (PE) or the next `dump.cs` RVA (all formats); both are estimates, never exact boundaries.
-- Whole binaries are read into memory once (50–100 MB is acceptable); the cost that matters is Ghidra auto-analysis, which these tools avoid.
+- Both scripts use `mmap` for zero-copy binary reads (touching only headers and requested function/data pages), and `il2cpp_asm.py` streams `dump.cs` line-by-line rather than loading the whole file into memory, keeping RAM and startup latency low even on 100MB+ targets.
+- For direct Ghidra sessions on large binaries when you already have a seed file, you can also set `REA_GHIDRA_ANALYSIS_MODE=seed-only` together with `REA_GHIDRA_SEED_FILE` to pass `-noanalysis` and analyze only seeded addresses.
 
 ## Tests
 
 ```bash
-python -m unittest tools.test_tools -v
+python -I -m unittest discover -s tools -p "test_*.py" -v
 ```

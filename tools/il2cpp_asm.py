@@ -19,7 +19,9 @@ script.json(이름)만으로 함수 바이트를 바로 읽어 capstone으로 �
 
 import argparse
 import bisect
+import contextlib
 import json
+import mmap
 import os
 import re
 import struct
@@ -29,10 +31,26 @@ VERSION = "1.0"
 MAX_FUNC = 0x4000
 ADRP_WINDOW = 12          # ADRP 뒤 이 개수 안의 ADD/LDR만 짝으로 봄
 
+RVA_LINE_RE = re.compile(r"// RVA: 0x([0-9A-Fa-f]+) Offset: 0x([0-9A-Fa-f]+) VA: 0x([0-9A-Fa-f]+)")
+OP_SPLIT_RE = re.compile(r",(?![^\[]*\])")
+ADD_IMM_RE = re.compile(r"#(0x[0-9a-f]+|\d+)")
+MEM_OP_RE = re.compile(r"\[(\w+)(?:, #(0x[0-9a-f]+|\d+))?\]")
+
 
 def die(msg, code=1):
     print(f"[il2cpp_asm] 오류: {msg}", file=sys.stderr)
     sys.exit(code)
+
+
+@contextlib.contextmanager
+def open_binary_mmap(path):
+    if not os.path.isfile(path):
+        die(f"바이너리 파일이 없습니다: {path}")
+    if os.path.getsize(path) < 4:
+        die("PE · ELF · Mach-O가 아닙니다.")
+    with open(path, "rb") as f:
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+            yield mm
 
 
 # ───────────────────────── 바이너리 형식 · 아키텍처 ─────────────────────────
@@ -42,11 +60,16 @@ CPU_ARM64, CPU_X86_64 = 0x0100000C, 0x01000007
 
 def fat_slices(blob):
     """유니버설(fat) Mach-O면 [(cputype, offset, size)], 아니면 None"""
+    if len(blob) < 8:
+        return None
     magic = struct.unpack_from(">I", blob, 0)[0]
     if magic not in (0xCAFEBABE, 0xCAFEBABF):
         return None
     n = struct.unpack_from(">I", blob, 4)[0]
     if n == 0 or n > 32:          # 0xCAFEBABE는 Java class와 겹침
+        return None
+    entry_size = 20 if magic == 0xCAFEBABE else 32
+    if 8 + n * entry_size > len(blob):
         return None
     out, pos = [], 8
     for _ in range(n):
@@ -63,13 +86,19 @@ def fat_slices(blob):
 def detect(blob, want_arch):
     """(arch, 파일 안 시작 오프셋, 형식 이름)"""
     if blob[:2] == b"MZ":
+        if len(blob) < 0x40:
+            die("PE 헤더가 잘렸습니다.")
         pe = struct.unpack_from("<I", blob, 0x3C)[0]
+        if pe + 6 > len(blob):
+            die("PE 헤더가 잘렸습니다.")
         machine = struct.unpack_from("<H", blob, pe + 4)[0]
         arch = {0x8664: "x64", 0xAA64: "arm64"}.get(machine)
         if not arch:
             die(f"지원하지 않는 PE 머신 타입 0x{machine:X} (x64 · ARM64만 지원)")
         return arch, 0, "PE"
     if blob[:4] == b"\x7fELF":
+        if len(blob) < 0x14:
+            die("ELF 헤더가 잘렸습니다.")
         machine = struct.unpack_from("<H", blob, 0x12)[0]
         arch = {0xB7: "arm64", 0x3E: "x64"}.get(machine)
         if not arch:
@@ -84,6 +113,8 @@ def detect(blob, want_arch):
                 return want_arch, off, f"유니버설 Mach-O ({want_arch} 조각 @0x{off:X})"
         die(f"유니버설 Mach-O에 {want_arch} 조각이 없습니다. --arch 를 바꿔 주세요.")
     if blob[:4] == b"\xcf\xfa\xed\xfe":
+        if len(blob) < 8:
+            die("Mach-O 헤더가 잘렸습니다.")
         cpu = struct.unpack_from("<I", blob, 4)[0]
         arch = {CPU_ARM64: "arm64", CPU_X86_64: "x64"}.get(cpu)
         if not arch:
@@ -95,40 +126,41 @@ def detect(blob, want_arch):
 # ───────────────────────── iOS 암호화 확인 ─────────────────────────
 
 def check_encryption(path):
-    with open(path, "rb") as f:
-        blob = f.read()
-    slices = fat_slices(blob)
-    if slices is None:
-        if blob[:4] not in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe"):
-            die("Mach-O 파일이 아닙니다.")
-        slices = [(struct.unpack_from("<I", blob, 4)[0], 0, len(blob))]
-    encrypted = False
-    for cpu, off, _ in slices:
-        magic = blob[off:off + 4]
-        is64 = magic == b"\xcf\xfa\xed\xfe"
-        if magic not in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe"):
-            print(f"  CPU 0x{cpu:X}: Mach-O 헤더를 읽을 수 없음")
-            continue
-        ncmds = struct.unpack_from("<I", blob, off + 16)[0]
-        pos = off + (32 if is64 else 28)
-        found = None
-        for _ in range(ncmds):
-            cmd, size = struct.unpack_from("<II", blob, pos)
-            if cmd in (0x21, 0x2C):               # LC_ENCRYPTION_INFO(_64)
-                found = struct.unpack_from("<I", blob, pos + 16)[0]
-            if size < 8:
-                break
-            pos += size
-        name = {CPU_ARM64: "arm64", CPU_X86_64: "x86_64"}.get(cpu, f"0x{cpu:X}")
-        if found is None:
-            print(f"  {name}: LC_ENCRYPTION_INFO 없음 → 암호화되지 않음")
-        else:
-            print(f"  {name}: cryptid={found} → {'암호화됨 (FairPlay)' if found else '암호화되지 않음'}")
-            encrypted |= found != 0
-    if encrypted:
-        print("결과: 암호화된 바이너리입니다. 복호화하지 말고 여기서 멈춰 주세요.")
-        sys.exit(2)
-    print("결과: 암호화되지 않았습니다. 분석을 계속해도 됩니다.")
+    with open_binary_mmap(path) as blob:
+        slices = fat_slices(blob)
+        if slices is None:
+            if blob[:4] not in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe") or len(blob) < 28:
+                die("Mach-O 파일이 아닙니다.")
+            slices = [(struct.unpack_from("<I", blob, 4)[0], 0, len(blob))]
+        encrypted = False
+        for cpu, off, _ in slices:
+            magic = blob[off:off + 4]
+            is64 = magic == b"\xcf\xfa\xed\xfe"
+            if magic not in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe") or off + (32 if is64 else 28) > len(blob):
+                print(f"  CPU 0x{cpu:X}: Mach-O 헤더를 읽을 수 없음")
+                continue
+            ncmds = struct.unpack_from("<I", blob, off + 16)[0]
+            pos = off + (32 if is64 else 28)
+            found = None
+            for _ in range(ncmds):
+                if pos + 8 > len(blob):
+                    break
+                cmd, size = struct.unpack_from("<II", blob, pos)
+                if cmd in (0x21, 0x2C) and pos + 20 <= len(blob):               # LC_ENCRYPTION_INFO(_64)
+                    found = struct.unpack_from("<I", blob, pos + 16)[0]
+                if size < 8:
+                    break
+                pos += size
+            name = {CPU_ARM64: "arm64", CPU_X86_64: "x86_64"}.get(cpu, f"0x{cpu:X}")
+            if found is None:
+                print(f"  {name}: LC_ENCRYPTION_INFO 없음 → 암호화되지 않음")
+            else:
+                print(f"  {name}: cryptid={found} → {'암호화됨 (FairPlay)' if found else '암호화되지 않음'}")
+                encrypted |= found != 0
+        if encrypted:
+            print("결과: 암호화된 바이너리입니다. 복호화하지 말고 여기서 멈춰 주세요.")
+            sys.exit(2)
+        print("결과: 암호화되지 않았습니다. 분석을 계속해도 됩니다.")
 
 
 # ───────────────────────── dump.cs · script.json ─────────────────────────
@@ -139,11 +171,13 @@ class Symbols:
             die(f"dump.cs가 없습니다: {dump_cs} (Il2CppDumper 덤프를 먼저 만들어 주세요)")
         if not os.path.isfile(script_json):
             die(f"script.json이 없습니다: {script_json}")
-        with open(dump_cs, encoding="utf-8", errors="ignore") as f:
-            text = f.read()
         pairs = {}
-        for m in re.finditer(r"// RVA: 0x([0-9A-Fa-f]+) Offset: 0x([0-9A-Fa-f]+) VA: 0x([0-9A-Fa-f]+)", text):
-            pairs[int(m.group(1), 16)] = int(m.group(2), 16)
+        with open(dump_cs, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if "// RVA:" in line:
+                    m = RVA_LINE_RE.search(line)
+                    if m:
+                        pairs[int(m.group(1), 16)] = int(m.group(2), 16)
         if not pairs:
             die("dump.cs에서 'RVA: … Offset: …' 주석을 찾지 못했습니다.")
         self.rvas = sorted(pairs)
@@ -161,6 +195,7 @@ class Symbols:
         for key in ("ScriptMetadata", "ScriptMetadataMethod"):
             for x in d.get(key, []):
                 self.data.setdefault(x["Address"], x["Name"])
+        del d
 
     def file_offset(self, rva):
         if rva in self.offsets:
@@ -219,7 +254,7 @@ def disasm_arm64(code, rva, start, end, sym):
 
     for ins in md.disasm(code, rva):
         note = ""
-        ops = [o.strip() for o in re.split(r",(?![^\[]*\])", ins.op_str)]
+        ops = [o.strip() for o in OP_SPLIT_RE.split(ins.op_str)]
         mn = ins.mnemonic
         if mn in ("bl", "b") and ops and ops[0].startswith("#0x"):
             t = int(ops[0][1:], 16)
@@ -229,14 +264,14 @@ def disasm_arm64(code, rva, start, end, sym):
                 named += bool(n)
         elif mn == "adrp" and len(ops) == 2 and ops[1].startswith("#0x"):
             pages[reg(ops[0])] = (int(ops[1][1:], 16), ADRP_WINDOW)
-        elif mn == "add" and len(ops) == 3 and reg(ops[1]) in pages and re.fullmatch(r"#(0x[0-9a-f]+|\d+)", ops[2]):
+        elif mn == "add" and len(ops) == 3 and reg(ops[1]) in pages and ADD_IMM_RE.fullmatch(ops[2]):
             v = pages[reg(ops[1])][0] + int(ops[2][1:], 0)
             n = sym.name_at(v)
             if n:
                 note, named = f"&{n}", named + 1
             pages[reg(ops[0])] = (v, ADRP_WINDOW)
         elif mn.startswith(("ldr", "str")) and len(ops) >= 2:
-            m = re.match(r"\[(\w+)(?:, #(0x[0-9a-f]+|\d+))?\]", ops[1])
+            m = MEM_OP_RE.match(ops[1])
             if m and reg(m.group(1)) in pages:
                 v = pages[reg(m.group(1))][0] + (int(m.group(2), 0) if m.group(2) else 0)
                 n = sym.name_at(v)
@@ -307,35 +342,34 @@ def main():
     except ImportError:
         die("capstone이 필요합니다: pip install capstone")
 
-    with open(a.binary, "rb") as f:
-        blob = f.read()
-    arch, base_off, fmt = detect(blob, a.arch)
-    sym = Symbols(a.dump, a.script_json)
-    targets = sym.find(a.classes, a.methods)
-    if not targets:
-        die("주소가 있는 메서드가 없습니다 (추상 메서드 등은 RVA가 -1).")
-    if len(targets) > a.max_functions:
-        die(f"대상 메서드가 {len(targets)}개로 너무 많습니다 (최대 {a.max_functions}). --method로 좁혀 주세요.")
+    with open_binary_mmap(a.binary) as blob:
+        arch, base_off, fmt = detect(blob, a.arch)
+        sym = Symbols(a.dump, a.script_json)
+        targets = sym.find(a.classes, a.methods)
+        if not targets:
+            die("주소가 있는 메서드가 없습니다 (추상 메서드 등은 RVA가 -1).")
+        if len(targets) > a.max_functions:
+            die(f"대상 메서드가 {len(targets)}개로 너무 많습니다 (최대 {a.max_functions}). --method로 좁혀 주세요.")
 
-    out, total_named = [f"; il2cpp_asm {VERSION} — {os.path.abspath(a.binary)} ({fmt}, {arch})",
-                        "; 주소는 RVA(dump.cs·script.json과 같은 기준). 함수 끝은 다음 메서드 시작으로 추정.", ""], 0
-    for rva in sorted(targets):
-        end, truncated = sym.end_of(rva)
-        fo = sym.file_offset(rva)
-        if fo is None or base_off + fo >= len(blob):
-            out.append(f"; ===== {targets[rva]}  RVA {rva:#x}: 파일 오프셋을 계산할 수 없음\n")
-            continue
-        code = blob[base_off + fo: base_off + fo + (end - rva)]
-        fn = disasm_arm64 if arch == "arm64" else disasm_x64
-        lines, named = fn(code, rva, rva, end, sym)
-        total_named += named
-        out.append(f"; ===== {targets[rva]}  RVA {rva:#x}  (파일 오프셋 {base_off + fo:#x}, {end - rva:#x} 바이트 추정)")
-        if truncated:
-            warn = (f"{targets[rva]} (RVA {rva:#x}): 함수가 {MAX_FUNC:#x} 바이트를 넘어 "
-                    f"여기서 잘렸습니다. 뒷부분은 출력되지 않았습니다.")
-            print(f"[il2cpp_asm] 경고: {warn}", file=sys.stderr)
-            lines.append(f"; ※ 잘림: {MAX_FUNC:#x} 바이트 제한 (MAX_FUNC)에서 출력을 멈췄습니다.")
-        out += lines + [""]
+        out, total_named = [f"; il2cpp_asm {VERSION} — {os.path.abspath(a.binary)} ({fmt}, {arch})",
+                            "; 주소는 RVA(dump.cs·script.json과 같은 기준). 함수 끝은 다음 메서드 시작으로 추정.", ""], 0
+        for rva in sorted(targets):
+            end, truncated = sym.end_of(rva)
+            fo = sym.file_offset(rva)
+            if fo is None or base_off + fo >= len(blob):
+                out.append(f"; ===== {targets[rva]}  RVA {rva:#x}: 파일 오프셋을 계산할 수 없음\n")
+                continue
+            code = blob[base_off + fo: base_off + fo + (end - rva)]
+            fn = disasm_arm64 if arch == "arm64" else disasm_x64
+            lines, named = fn(code, rva, rva, end, sym)
+            total_named += named
+            out.append(f"; ===== {targets[rva]}  RVA {rva:#x}  (파일 오프셋 {base_off + fo:#x}, {end - rva:#x} 바이트 추정)")
+            if truncated:
+                warn = (f"{targets[rva]} (RVA {rva:#x}): 함수가 {MAX_FUNC:#x} 바이트를 넘어 "
+                        f"여기서 잘렸습니다. 뒷부분은 출력되지 않았습니다.")
+                print(f"[il2cpp_asm] 경고: {warn}", file=sys.stderr)
+                lines.append(f"; ※ 잘림: {MAX_FUNC:#x} 바이트 제한 (MAX_FUNC)에서 출력을 멈췄습니다.")
+            out += lines + [""]
 
     text = "\n".join(out)
     if a.out:

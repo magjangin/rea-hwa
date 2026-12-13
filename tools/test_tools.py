@@ -124,8 +124,22 @@ class PeSliceTests(TempDirCase):
         self.assertEqual(pe_slice.Pe(out).read(0x1020, 1), b"\xC3")
 
     def test_func_end_uses_pdata(self):
-        pe = pe_slice.Pe(self.make_dll())
-        self.assertEqual(pe.func_end(0x1000, []), 0x1006)
+        with pe_slice.Pe(self.make_dll()) as pe:
+            self.assertEqual(pe.func_end(0x1000, []), 0x1006)
+
+    def test_rejects_truncated_pe(self):
+        r = run("pe_slice.py", "--dll", self.write("tiny.dll", b"MZ\x00\x00"), "--rva", "0x1000", "--out", str(self.tmp / "x.dll"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("PE 파일이 아닙니다", r.stderr)
+
+        hdr = bytearray(0x60)
+        hdr[0:2] = b"MZ"
+        struct.pack_into("<I", hdr, 0x3C, 0x40)
+        hdr[0x40:0x44] = b"PE\0\0"
+        struct.pack_into("<HHIIIHH", hdr, 0x44, 0x8664, 1, 0, 0, 0, 0xF0, 0x2022)
+        r2 = run("pe_slice.py", "--dll", self.write("trunc.dll", bytes(hdr)), "--rva", "0x1000", "--out", str(self.tmp / "x.dll"))
+        self.assertEqual(r2.returncode, 1)
+        self.assertIn("손상되었거나 잘렸습니다", r2.stderr)
 
     def test_unknown_class_fails_with_message(self):
         dll = self.make_dll()
@@ -200,6 +214,13 @@ class Il2cppAsmTests(TempDirCase):
                 "--method", "A::B")
         self.assertEqual(r.returncode, 1)
         self.assertIn("PE · ELF · Mach-O가 아닙니다", r.stderr)
+
+    def test_rejects_truncated_binary(self):
+        r = run("il2cpp_asm.py", "--binary", self.write("tiny.so", b"\x7fELF\x02\x01"),
+                "--dump", self.write("d.cs", dump_cs([(1, 1)])), "--script-json", self.script_json([(1, "A$$B")]),
+                "--method", "A::B")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("잘렸습니다", r.stderr)
 
 
 # ───────────────────────── Node wrappers ─────────────────────────

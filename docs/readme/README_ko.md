@@ -22,7 +22,7 @@
 
 [시작하기](#시작하기) · [⚡ rea-hwa 특화 확장 기능](#-rea-hwa-특화-확장-기능) · [사례](#사례) · [REA의 작동 방식](#rea의-작동-방식) · [분석할 수 있는 대상](#분석할-수-있는-대상) · [RL 환경 만들기](#build-rl-environments) · [자주 묻는 질문](#자주-묻는-질문) · [문서](#문서)
 
-<code>npx rea-agents setup</code>
+<code>npx rea-agents setup</code> <sub>(원작 패키지 — 이 포크가 아닙니다)</sub>
 
 </div>
 
@@ -35,6 +35,8 @@
 >
 > 1. **대용량 PE 및 Unity IL2CPP 슬라이싱 도구 (`tools/pe_slice.py`, `tools/il2cpp_asm.py`)**: Unity 게임의 `GameAssembly.dll`(50MB~100MB+ 이상) 또는 모바일 모듈(`libil2cpp.so`, `UnityFramework`) 분석 시 발생하는 Ghidra 메모리 고갈 및 MCP 요청 타임아웃 문제를 해결하기 위해, 필요한 함수와 심볼만 초경량 슬라이스 DLL(<1MB)로 추출하여 1분 이내에 정밀 디컴파일/역어셈블을 수행합니다.
 > 2. **AI 에이전트 라우팅 가이드 내장**: Antigravity, Claude Code 등 AI 코딩 에이전트가 대용량 바이너리를 만났을 때 멈추지 않고 슬라이싱 도구를 우선 활용하도록 하는 전용 라우팅 지침이 포함되어 있습니다.
+> 3. **Ghidra 시드 전용 임포트 모드 (`REA_GHIDRA_ANALYSIS_MODE=seed-only`)**: `REA_GHIDRA_SEED_FILE`과 함께 설정하면 전체 자동 분석(`-noanalysis`)을 건너뛰고 지정한 시드 주소만 빠르게 분석합니다.
+> 4. **MCP 도구 개별 제외 (`REA_MCP_EXCLUDE_TOOLS`) & Windows 콘솔 숨김**: 쉼표로 구분한 도구 이름을 MCP 광고에서 제외해 토큰을 절약할 수 있으며, Windows에서 하위 프로세스 실행 시 콘솔 창 깜빡임을 방지합니다.
 >
 > _공식 메인라인 REA 릴리스를 찾으신다면 공식 저장소 [morluto/rea](https://github.com/morluto/rea) 또는 [rea.tools](https://rea.tools/)를 방문해 주세요._
 
@@ -102,6 +104,12 @@ Unity 게임의 `GameAssembly.dll`(통상 50MB~100MB+)과 같은 초대형 Windo
 ### 3. AI 에이전트 라우팅 가이드 내장
 
 `AGENTS.md` 및 `SKILL.md`에 지침이 사전 구성되어 있어, AI 코딩 어시스턴트가 10MB 이상의 PE 바이너리나 `GameAssembly.dll`을 감지하면 자동으로 슬라이싱 도구를 먼저 호출하여 컨텍스트 멈춤 없이 효율적으로 분석합니다. 자세한 내용은 [tools/README.md](../../tools/README.md)를 참고하세요.
+
+### 4. Ghidra 시드 전용 모드 및 컨텍스트 최적화
+
+- **시드 전용 임포트 (`REA_GHIDRA_ANALYSIS_MODE=seed-only`)**: `REA_GHIDRA_SEED_FILE`과 함께 사용하면 Ghidra 전체 자동 분석(`-noanalysis`)을 건너뛰고 시드로 지정한 주소와 로더 심볼만 빠르게 분석합니다 (`REA_GHIDRA_DISABLED_ANALYZERS`, `REA_GHIDRA_CHECKPOINT_DIR`, `REA_GHIDRA_PROJECT_PATH`와는 함께 사용할 수 없습니다).
+- **MCP 도구 개별 제외 (`REA_MCP_EXCLUDE_TOOLS`)**: 쉼표로 구분한 도구 이름을 MCP 도구 목록과 안내에서 제외하여 에이전트 컨텍스트 토큰을 절약합니다.
+- **Windows 콘솔 창 숨김**: 하위 프로세스 실행 시 `windowsHide: true`를 적용해 Windows 환경에서 콘솔 창이 깜빡이지 않습니다.
 
 ---
 

@@ -40,6 +40,12 @@ import {
   pyInstallerMetadataSchema,
   unityFsEntryMetadataSchema,
   unityFsMetadataSchema,
+  unrealPakMetadataSchema,
+  unrealPakEntryMetadataSchema,
+  criwareAwbMetadataSchema,
+  criwareAwbEntryMetadataSchema,
+  gamemakerDataMetadataSchema,
+  gamemakerDataEntryMetadataSchema,
   wxapkgEntryMetadataSchema,
   wxapkgMetadataSchema,
   tarMetadataSchema,
@@ -129,6 +135,12 @@ export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
   godotPckEntryMetadataSchema,
   unityFsMetadataSchema,
   unityFsEntryMetadataSchema,
+  unrealPakMetadataSchema,
+  unrealPakEntryMetadataSchema,
+  criwareAwbMetadataSchema,
+  criwareAwbEntryMetadataSchema,
+  gamemakerDataMetadataSchema,
+  gamemakerDataEntryMetadataSchema,
   wxapkgMetadataSchema,
   wxapkgEntryMetadataSchema,
   tarMetadataSchema,
@@ -271,6 +283,20 @@ const declarationsByKind: {
     "Its fields come from the bundle's own bytes, which content comparison covers.",
   /** What the directory declares for a member: its source path and raw node flags. Index and offset are layout. */
   "unityfs-entry": declaredFields("source_path", "flags"),
+  "unreal-pak":
+    "Its fields come from the pak footer and index, which content comparison covers.",
+  "unreal-pak-entry": declaredFields(
+    "source_path",
+    "uncompressed_size",
+    "compression_method",
+    "encrypted",
+  ),
+  "criware-awb":
+    "Its fields come from the AFS2 header, which content comparison covers.",
+  "criware-awb-entry": declaredFields("wave_id"),
+  "gamemaker-data":
+    "Its fields come from the FORM and GEN8 headers, which content comparison covers.",
+  "gamemaker-data-entry": declaredFields("chunk_id"),
   wxapkg:
     "Its fields come from the package's own bytes, which content comparison covers.",
   "wxapkg-entry":

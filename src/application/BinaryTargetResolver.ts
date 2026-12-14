@@ -93,6 +93,7 @@ import {
   ISO9660_SIGNATURE_BYTES,
 } from "../domain/iso9660/iso9660Structures.js";
 import { DFUSE_SUFFIX_BYTES } from "../domain/firmware/dfuse.js";
+import { UNREAL_PAK_MAX_FOOTER_BYTES } from "../domain/unrealPak.js";
 import {
   locateEspFlashLayout,
   type EspFlashSelection,
@@ -883,7 +884,10 @@ const detectArtifactFormat = async (
               initial.size - DFUSE_SUFFIX_BYTES,
               DFUSE_SUFFIX_BYTES,
             );
-    else if (recognition.format === "iso9660")
+    else if (recognition.format === "unreal-pak") {
+      const len = Math.min(initial.size, UNREAL_PAK_MAX_FOOTER_BYTES);
+      suffix = await readCachedRange(initial.size - len, len);
+    } else if (recognition.format === "iso9660")
       iso9660Descriptor = await readHandleRange(
         handle,
         ISO9660_DESCRIPTOR_OFFSET,

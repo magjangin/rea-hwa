@@ -82,6 +82,9 @@ import { UImageArtifactReader } from "./UImageArtifactReader.js";
 import { BfltArtifactReader } from "./BfltArtifactReader.js";
 import { SwitchExecutableArtifactReader } from "./SwitchExecutableArtifactReader.js";
 import { UnityFsArtifactReader } from "./UnityFsArtifactReader.js";
+import { UnrealPakArtifactReader } from "./UnrealPakArtifactReader.js";
+import { CriwareAwbArtifactReader } from "./CriwareAwbArtifactReader.js";
+import { GamemakerDataArtifactReader } from "./GamemakerDataArtifactReader.js";
 import { WxapkgArtifactReader } from "./WxapkgArtifactReader.js";
 import { ArArtifactReader } from "./ArArtifactReader.js";
 import { DotnetAssemblyArtifactReader } from "./DotnetAssemblyArtifactReader.js";
@@ -466,6 +469,31 @@ const NON_ZIP_FORMATS = {
       "UnityFS inventory establishes packaged bytes and metadata; serialized objects, textures, meshes and runtime asset behavior were not decoded.",
     createReader: (path, options) =>
       new UnityFsArtifactReader(path, sourceOf(options)),
+  }),
+  "unreal-pak": container("unreal-pak", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "Unreal Pak inventory reads FPakInfo footers and unencrypted v1-v9 directory entries. Encrypted indexes, encrypted entries, compressed payloads, and v10+ encoded directory indexes are not decrypted or decompressed.",
+    createReader: (path, options) =>
+      new UnrealPakArtifactReader(
+        path,
+        sourceOf(options),
+        options.readerLimits?.expanded_bytes,
+      ),
+  }),
+  "criware-awb": container("criware-awb", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "CriWare AWB (AFS2) inventory lists aligned wave byte ranges without decoding HCA/ADX audio streams or decrypting subkey-protected entries.",
+    createReader: (path, options) =>
+      new CriwareAwbArtifactReader(path, sourceOf(options)),
+  }),
+  "gamemaker-data": container("gamemaker-data", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "GameMaker data.win inventory lists IFF FORM/GEN8 chunks as stored byte ranges without decoding bytecode, sprites, or audio.",
+    createReader: (path, options) =>
+      new GamemakerDataArtifactReader(path, sourceOf(options)),
   }),
   wxapkg: container("wxapkg", {
     ...EXTRACTABLE_ROLE_CONTAINER,

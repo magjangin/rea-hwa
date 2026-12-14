@@ -628,3 +628,82 @@ export const n64RomEntryMetadataSchema = z.strictObject({
   decoded: z.boolean(),
 });
 export type N64RomEntryMetadata = z.infer<typeof n64RomEntryMetadataSchema>;
+
+/** Parsed Unreal Engine .pak footer and index status without decryption. */
+export const unrealPakMetadataSchema = z.strictObject({
+  kind: z.literal("unreal-pak"),
+  format_version: uint32,
+  index_offset: offset,
+  index_size: offset,
+  encrypted_index: z.boolean(),
+  mount_point: z.string().nullable(),
+  declared_file_count: uint32.nullable(),
+  compression_methods: z.array(z.string()),
+  directory_status: z.enum([
+    "available",
+    "encrypted",
+    "unsupported-index-version",
+  ]),
+});
+export type UnrealPakMetadata = z.infer<typeof unrealPakMetadataSchema>;
+
+export const unrealPakEntryMetadataSchema = z.strictObject({
+  kind: z.literal("unreal-pak-entry"),
+  index: uint32,
+  source_path: z.string(),
+  declared_offset: offset,
+  uncompressed_size: offset,
+  compression_method: uint32,
+  encrypted: z.boolean(),
+});
+export type UnrealPakEntryMetadata = z.infer<
+  typeof unrealPakEntryMetadataSchema
+>;
+
+/** Parsed CriWare AFS2 (.awb) header facts without HCA/ADX decoding. */
+export const criwareAwbMetadataSchema = z.strictObject({
+  kind: z.literal("criware-awb"),
+  version: uint8,
+  offset_size: uint8,
+  id_size: uint16,
+  entry_count: uint32,
+  alignment: uint16,
+  subkey: uint16,
+  encrypted: z.boolean(),
+});
+export type CriwareAwbMetadata = z.infer<typeof criwareAwbMetadataSchema>;
+
+export const criwareAwbEntryMetadataSchema = z.strictObject({
+  kind: z.literal("criware-awb-entry"),
+  index: uint32,
+  wave_id: uint32,
+  declared_offset: offset,
+  aligned_offset: offset,
+});
+export type CriwareAwbEntryMetadata = z.infer<
+  typeof criwareAwbEntryMetadataSchema
+>;
+
+/** Parsed GameMaker data.win (FORM/GEN8) IFF chunk container metadata. */
+export const gamemakerDataMetadataSchema = z.strictObject({
+  kind: z.literal("gamemaker-data"),
+  total_size: uint32,
+  chunk_count: uint32,
+  bytecode_version: uint8.nullable(),
+  game_id: uint32.nullable(),
+  version_major: uint32.nullable(),
+  version_minor: uint32.nullable(),
+  version_release: uint32.nullable(),
+  version_build: uint32.nullable(),
+});
+export type GamemakerDataMetadata = z.infer<typeof gamemakerDataMetadataSchema>;
+
+export const gamemakerDataEntryMetadataSchema = z.strictObject({
+  kind: z.literal("gamemaker-data-entry"),
+  index: uint32,
+  chunk_id: z.string().length(4),
+  declared_offset: offset,
+});
+export type GamemakerDataEntryMetadata = z.infer<
+  typeof gamemakerDataEntryMetadataSchema
+>;

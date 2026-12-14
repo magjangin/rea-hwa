@@ -15,6 +15,12 @@ import {
 import { detectHexRecordEncoding } from "./firmware/hexRecords.js";
 import { hasUf2Block } from "./firmware/uf2.js";
 import { hasGodotPckHeader } from "./godotPckFormat.js";
+import { hasCriwareAwbHeader } from "./criwareAwb.js";
+import { hasGamemakerDataHeader } from "./gamemakerData.js";
+import {
+  locateUnrealPakFooter,
+  UNREAL_PAK_MIN_FOOTER_BYTES,
+} from "./unrealPak.js";
 import { nesContainerFormat, parseInesLayout } from "./inesContainer.js";
 import { type MegaDriveLayout, recognizeMegaDriveRom } from "./megaDriveRom.js";
 import { gameBoyRomRecognition } from "./gameBoyRomHeader.js";
@@ -220,6 +226,8 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
       ? undefined
       : { state: "recognized", format: "tar" },
   when("godot-pck", hasGodotPckHeader),
+  when("criware-awb", hasCriwareAwbHeader),
+  when("gamemaker-data", hasGamemakerDataHeader),
   when("unityfs", hasUnityFsHeader),
   when(
     "wxapkg",
@@ -397,6 +405,14 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
     hasQualcommMbnHeader(prefix, fileSize)
       ? { state: "recognized", format: "qualcomm-mbn" }
       : undefined,
+  ({ fileSize, suffix }) => {
+    if (fileSize < UNREAL_PAK_MIN_FOOTER_BYTES) return undefined;
+    if (suffix === undefined)
+      return { state: "needs-input", format: "unreal-pak" };
+    return locateUnrealPakFooter(suffix, fileSize) !== undefined
+      ? { state: "recognized", format: "unreal-pak" }
+      : undefined;
+  },
 ] as const satisfies readonly ArtifactFormatRecognizer<ArtifactFormatId>[];
 
 /** Formats that the ordered table can recognize, refuse or request more bytes for. */

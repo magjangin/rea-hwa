@@ -23,6 +23,7 @@ import {
 } from "../domain/binaryTarget.js";
 import { ANDROID_SUPER_RECOGNITION_BYTES } from "../domain/firmware/androidSuperImage.js";
 import { DFUSE_SUFFIX_BYTES } from "../domain/firmware/dfuse.js";
+import { UNREAL_PAK_MAX_FOOTER_BYTES } from "../domain/unrealPak.js";
 import {
   ISO9660_DESCRIPTOR_OFFSET,
   ISO9660_SIGNATURE_BYTES,
@@ -37,8 +38,11 @@ import {
 /** Initial bytes required by the other bounded format classifiers. */
 export const ARTIFACT_CLASSIFICATION_PREFIX_BYTES =
   ANDROID_SUPER_RECOGNITION_BYTES;
-/** Final bytes kept for formats identified by a trailer: the DFU suffix. */
-const ARTIFACT_CLASSIFICATION_SUFFIX_BYTES = DFUSE_SUFFIX_BYTES;
+/** Final bytes kept for formats identified by a trailer: DFU suffix or Unreal Pak footer. */
+const ARTIFACT_CLASSIFICATION_SUFFIX_BYTES = Math.max(
+  DFUSE_SUFFIX_BYTES,
+  UNREAL_PAK_MAX_FOOTER_BYTES,
+);
 
 /** Retained prefix plus bounded format-specific observations from the stream. */
 export interface ArtifactClassificationEvidence {

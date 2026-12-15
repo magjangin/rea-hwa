@@ -275,6 +275,8 @@ export interface ArtifactReader {
     | "unityfs"
     | "unreal-pak"
     | "criware-awb"
+    | "criware-acb"
+    | "criware-cpk"
     | "gamemaker-data"
     | "wxapkg"
     | "tar"

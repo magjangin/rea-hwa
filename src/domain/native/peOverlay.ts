@@ -122,6 +122,8 @@ export const PE_OVERLAY_LEADING_FORMATS = [
   "vulkan-pipeline-cache",
   "unreal-pak",
   "criware-awb",
+  "criware-acb",
+  "criware-cpk",
   "gamemaker-data",
   "evtx",
   "sqlite",

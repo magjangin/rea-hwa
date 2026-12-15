@@ -124,4 +124,63 @@ describe("CriwareAwbArtifactReader", () => {
     expect(coverage[0]?.status).toBe("unknown");
     expect(entries[0]?.encrypted).toBe(true);
   });
+
+  it("probes HCA, WAV, and OGG wave codecs and assigns matching extensions", async () => {
+    const hca = Buffer.alloc(38);
+    hca.write("HCA\0", 0, "ascii");
+    hca.writeUInt16BE(0x0200, 4);
+    hca.writeUInt16BE(0x26, 6);
+    hca.write("fmt\0", 8, "ascii");
+    hca[12] = 2; // channels
+    hca[13] = 0;
+    hca[14] = 0xbb;
+    hca[15] = 0x80; // 48000 Hz (0x00BB80)
+    hca.write("ciph", 24, "ascii");
+    hca.writeUInt16BE(0, 28);
+
+    const wav = Buffer.alloc(44);
+    wav.write("RIFF", 0, "ascii");
+    wav.write("WAVE", 8, "ascii");
+    wav.write("fmt ", 12, "ascii");
+    wav.writeUInt16LE(2, 22);
+    wav.writeUInt32LE(44100, 24);
+
+    const ogg = Buffer.from("OggS\x00\x02dummy_vorbis_opus");
+
+    const awbPath = makeTempFile(
+      "codecs.awb",
+      buildAwb({
+        waves: [
+          { id: 1, data: hca },
+          { id: 2, data: wav },
+          { id: 3, data: ogg },
+        ],
+      }),
+    );
+    const { entries } = await collectEntriesWithCoverage(
+      new CriwareAwbArtifactReader(awbPath),
+    );
+    expect(entries.map((e) => e.path)).toEqual([
+      "wave_0000_id_1.hca",
+      "wave_0001_id_2.wav",
+      "wave_0002_id_3.ogg",
+    ]);
+    expect(entries[0]?.formatMetadata).toMatchObject({
+      kind: "criware-awb-entry",
+      codec: "hca",
+      channels: 2,
+      sample_rate: 48000,
+      cipher_type: 0,
+    });
+    expect(entries[1]?.formatMetadata).toMatchObject({
+      kind: "criware-awb-entry",
+      codec: "wav",
+      channels: 2,
+      sample_rate: 44100,
+    });
+    expect(entries[2]?.formatMetadata).toMatchObject({
+      kind: "criware-awb-entry",
+      codec: "ogg",
+    });
+  });
 });

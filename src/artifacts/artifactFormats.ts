@@ -85,6 +85,8 @@ import { SwitchExecutableArtifactReader } from "./SwitchExecutableArtifactReader
 import { UnityFsArtifactReader } from "./UnityFsArtifactReader.js";
 import { UnrealPakArtifactReader } from "./UnrealPakArtifactReader.js";
 import { CriwareAwbArtifactReader } from "./CriwareAwbArtifactReader.js";
+import { CriwareAcbArtifactReader } from "./CriwareAcbArtifactReader.js";
+import { CriwareCpkArtifactReader } from "./CriwareCpkArtifactReader.js";
 import { GamemakerDataArtifactReader } from "./GamemakerDataArtifactReader.js";
 import { WxapkgArtifactReader } from "./WxapkgArtifactReader.js";
 import { ArArtifactReader } from "./ArArtifactReader.js";
@@ -485,9 +487,23 @@ const NON_ZIP_FORMATS = {
   "criware-awb": container("criware-awb", {
     ...EXTRACTABLE_ROLE_CONTAINER,
     readerLimitation:
-      "CriWare AWB (AFS2) inventory lists aligned wave byte ranges without decoding HCA/ADX audio streams or decrypting subkey-protected entries.",
+      "CriWare AWB (AFS2) inventory lists aligned wave byte ranges and probes HCA/ADX/WAV/OGG headers without decoding audio streams or decrypting subkey-protected entries.",
     createReader: (path, options) =>
       new CriwareAwbArtifactReader(path, sourceOf(options)),
+  }),
+  "criware-acb": container("criware-acb", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "CriWare ACB (@UTF) inventory reports cue/waveform counts and encode types, and extracts embedded Memory AWB (memory.awb) ranges when present.",
+    createReader: (path, options) =>
+      new CriwareAcbArtifactReader(path, sourceOf(options)),
+  }),
+  "criware-cpk": container("criware-cpk", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "CriWare CPK inventory reads unencrypted @UTF header/TOC tables and extracts uncompressed members. Encrypted @UTF tables and CRILAYLA-compressed members are not decrypted or decompressed.",
+    createReader: (path, options) =>
+      new CriwareCpkArtifactReader(path, sourceOf(options)),
   }),
   "gamemaker-data": container("gamemaker-data", {
     ...EXTRACTABLE_ROLE_CONTAINER,

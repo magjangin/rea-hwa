@@ -767,6 +767,10 @@ export const criwareAwbEntryMetadataSchema = z.strictObject({
   wave_id: uint32,
   declared_offset: offset,
   aligned_offset: offset,
+  codec: z.enum(["hca", "adx", "wav", "ogg", "unknown"]),
+  sample_rate: uint32.nullable(),
+  channels: uint8.nullable(),
+  cipher_type: uint16.nullable(),
 });
 export type CriwareAwbEntryMetadata = z.infer<
   typeof criwareAwbEntryMetadataSchema
@@ -794,4 +798,49 @@ export const gamemakerDataEntryMetadataSchema = z.strictObject({
 });
 export type GamemakerDataEntryMetadata = z.infer<
   typeof gamemakerDataEntryMetadataSchema
+>;
+
+/** Parsed CriWare ACB (@UTF) metadata including cue/waveform counts and embedded AWB status. */
+export const criwareAcbMetadataSchema = z.strictObject({
+  kind: z.literal("criware-acb"),
+  table_name: z.string(),
+  asset_name: z.string().nullable(),
+  acb_version: uint32.nullable(),
+  cue_count: uint32,
+  waveform_count: uint32,
+  encode_types: z.array(uint32),
+  has_memory_awb: z.boolean(),
+  has_stream_awb: z.boolean(),
+});
+export type CriwareAcbMetadata = z.infer<typeof criwareAcbMetadataSchema>;
+
+export const criwareAcbEntryMetadataSchema = z.strictObject({
+  kind: z.literal("criware-acb-entry"),
+  role: z.literal("memory-awb"),
+  declared_offset: offset,
+});
+export type CriwareAcbEntryMetadata = z.infer<
+  typeof criwareAcbEntryMetadataSchema
+>;
+
+/** Parsed CriWare CPK container metadata without CRILAYLA decompression or @UTF decryption. */
+export const criwareCpkMetadataSchema = z.strictObject({
+  kind: z.literal("criware-cpk"),
+  flags: uint32,
+  toc_offset: offset.nullable(),
+  content_offset: offset.nullable(),
+  declared_file_count: uint32.nullable(),
+  directory_status: z.enum(["available", "encrypted", "no-toc"]),
+});
+export type CriwareCpkMetadata = z.infer<typeof criwareCpkMetadataSchema>;
+
+export const criwareCpkEntryMetadataSchema = z.strictObject({
+  kind: z.literal("criware-cpk-entry"),
+  index: uint32,
+  source_path: z.string(),
+  declared_offset: offset,
+  extract_size: offset,
+});
+export type CriwareCpkEntryMetadata = z.infer<
+  typeof criwareCpkEntryMetadataSchema
 >;

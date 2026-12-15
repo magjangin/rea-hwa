@@ -1,9 +1,15 @@
+import { setImmediate } from "node:timers/promises";
 import { readArtifactFileBytes } from "./ArtifactFileRange.js";
-import { malformedArtifact } from "../resources/index.js";
+import {
+  assertArtifactReadActive,
+  malformedArtifact,
+} from "../resources/index.js";
 import { ParseFailureError } from "../domain/parseFailure.js";
 import {
   CRIWARE_AWB_HEADER_BYTES,
+  CRIWARE_WAVE_PROBE_BYTES,
   parseCriwareAwbTable,
+  probeCriwareWaveAudio,
   readCriwareAwbHeader,
 } from "../domain/criwareAwb.js";
 import type { CriwareAwbMetadata } from "../domain/formatMetadata/packageAndGameMetadata.js";
@@ -79,9 +85,27 @@ export class CriwareAwbArtifactReader extends PositionalArtifactReader<CriwareAw
       throw error;
     }
 
-    const entries: PositionalArtifactEntry[] = parsedEntries.map((entry) => {
-      const name = `wave_${String(entry.index).padStart(4, "0")}_id_${String(entry.waveId)}.bin`;
-      return {
+    const entries: PositionalArtifactEntry[] = [];
+    for (let i = 0; i < parsedEntries.length; i++) {
+      if (i % 64 === 0) await setImmediate();
+      assertArtifactReadActive(signal);
+      const entry = parsedEntries[i]!;
+      const probeLen = Math.min(entry.size, CRIWARE_WAVE_PROBE_BYTES);
+      const probeBytes =
+        probeLen > 0
+          ? await readArtifactFileBytes(
+              this.format,
+              handle,
+              entry.alignedOffset,
+              probeLen,
+              initial.size,
+              signal,
+            )
+          : new Uint8Array(0);
+      const probe = probeCriwareWaveAudio(probeBytes);
+      const ext = probe.codec === "unknown" ? "bin" : probe.codec;
+      const name = `wave_${String(entry.index).padStart(4, "0")}_id_${String(entry.waveId)}.${ext}`;
+      entries.push({
         path: name,
         kind: "file",
         declaredSize: entry.size,
@@ -103,9 +127,13 @@ export class CriwareAwbArtifactReader extends PositionalArtifactReader<CriwareAw
           wave_id: entry.waveId,
           declared_offset: entry.declaredOffset,
           aligned_offset: entry.alignedOffset,
+          codec: probe.codec,
+          sample_rate: probe.sampleRate,
+          channels: probe.channels,
+          cipher_type: probe.cipherType,
         },
-      };
-    });
+      });
+    }
 
     return {
       entries,

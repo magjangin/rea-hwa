@@ -16,6 +16,8 @@ import { detectHexRecordEncoding } from "./firmware/hexRecords.js";
 import { hasUf2Block } from "./firmware/uf2.js";
 import { hasGodotPckHeader } from "./godotPckFormat.js";
 import { hasCriwareAwbHeader } from "./criwareAwb.js";
+import { hasCriwareAcbHeader } from "./criwareAcb.js";
+import { hasCriwareCpkHeader } from "./criwareCpk.js";
 import { hasGamemakerDataHeader } from "./gamemakerData.js";
 import {
   locateUnrealPakFooter,
@@ -229,6 +231,8 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
       : { state: "recognized", format: "tar" },
   when("godot-pck", hasGodotPckHeader),
   when("criware-awb", hasCriwareAwbHeader),
+  when("criware-acb", hasCriwareAcbHeader),
+  when("criware-cpk", hasCriwareCpkHeader),
   when("gamemaker-data", hasGamemakerDataHeader),
   when("unityfs", hasUnityFsHeader),
   when(

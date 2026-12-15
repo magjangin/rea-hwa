@@ -44,6 +44,10 @@ import {
   unrealPakEntryMetadataSchema,
   criwareAwbMetadataSchema,
   criwareAwbEntryMetadataSchema,
+  criwareAcbMetadataSchema,
+  criwareAcbEntryMetadataSchema,
+  criwareCpkMetadataSchema,
+  criwareCpkEntryMetadataSchema,
   gamemakerDataMetadataSchema,
   gamemakerDataEntryMetadataSchema,
   wxapkgEntryMetadataSchema,
@@ -141,6 +145,10 @@ export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
   unrealPakEntryMetadataSchema,
   criwareAwbMetadataSchema,
   criwareAwbEntryMetadataSchema,
+  criwareAcbMetadataSchema,
+  criwareAcbEntryMetadataSchema,
+  criwareCpkMetadataSchema,
+  criwareCpkEntryMetadataSchema,
   gamemakerDataMetadataSchema,
   gamemakerDataEntryMetadataSchema,
   wxapkgMetadataSchema,
@@ -297,7 +305,19 @@ const declarationsByKind: {
   ),
   "criware-awb":
     "Its fields come from the AFS2 header, which content comparison covers.",
-  "criware-awb-entry": declaredFields("wave_id"),
+  "criware-awb-entry": declaredFields(
+    "wave_id",
+    "codec",
+    "sample_rate",
+    "channels",
+    "cipher_type",
+  ),
+  "criware-acb":
+    "Its fields come from the @UTF root, CueTable, and WaveformTable, which content comparison covers.",
+  "criware-acb-entry": declaredFields("role"),
+  "criware-cpk":
+    "Its fields come from the CPK header and TOC @UTF tables, which content comparison covers.",
+  "criware-cpk-entry": declaredFields("source_path", "extract_size"),
   "gamemaker-data":
     "Its fields come from the FORM and GEN8 headers, which content comparison covers.",
   "gamemaker-data-entry": declaredFields("chunk_id"),

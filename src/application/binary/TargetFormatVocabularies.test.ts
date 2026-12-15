@@ -116,6 +116,8 @@ const TARGETS: TargetFixtures = {
   unityfs: { ...archive, format: "unityfs" },
   "unreal-pak": { ...archive, format: "unreal-pak" },
   "criware-awb": { ...archive, format: "criware-awb" },
+  "criware-acb": { ...archive, format: "criware-acb" },
+  "criware-cpk": { ...archive, format: "criware-cpk" },
   "gamemaker-data": { ...archive, format: "gamemaker-data" },
   wxapkg: { ...archive, format: "wxapkg" },
   tar: { ...archive, format: "tar" },

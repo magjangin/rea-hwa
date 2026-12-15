@@ -30,6 +30,8 @@ export const BINARY_TARGET_FORMAT_KINDS = {
   unityfs: "archive",
   "unreal-pak": "archive",
   "criware-awb": "archive",
+  "criware-acb": "archive",
+  "criware-cpk": "archive",
   "gamemaker-data": "archive",
   wxapkg: "archive",
   tar: "archive",

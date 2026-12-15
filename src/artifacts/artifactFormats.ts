@@ -88,6 +88,15 @@ import { CriwareAwbArtifactReader } from "./CriwareAwbArtifactReader.js";
 import { CriwareAcbArtifactReader } from "./CriwareAcbArtifactReader.js";
 import { CriwareCpkArtifactReader } from "./CriwareCpkArtifactReader.js";
 import { CriwareUsmArtifactReader } from "./CriwareUsmArtifactReader.js";
+import {
+  FmodBankArtifactReader,
+  FmodFsb5ArtifactReader,
+} from "./FmodArtifactReaders.js";
+import {
+  WwiseBnkArtifactReader,
+  WwisePckArtifactReader,
+  WwiseWemArtifactReader,
+} from "./WwiseArtifactReaders.js";
 import { GamemakerDataArtifactReader } from "./GamemakerDataArtifactReader.js";
 import { WxapkgArtifactReader } from "./WxapkgArtifactReader.js";
 import { ArArtifactReader } from "./ArArtifactReader.js";
@@ -512,6 +521,41 @@ const NON_ZIP_FORMATS = {
       "CriWare Sofdec2 USM (CRID) inventory parses CRID/@SFV/@SFA @UTF metadata chunks and exposes video/audio/alpha chunk payloads without decoding or decrypting elementary streams.",
     createReader: (path, options) =>
       new CriwareUsmArtifactReader(path, sourceOf(options)),
+  }),
+  "fmod-fsb5": container("fmod-fsb5", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "FMOD FSB5 inventory lists each sample's payload range with its declared codec, rate, channels and name. Payloads are raw codec frames (FSB5 Vorbis needs FMOD's setup tables) and are not decoded.",
+    createReader: (path, options) =>
+      new FmodFsb5ArtifactReader(path, sourceOf(options)),
+  }),
+  "fmod-bank": container("fmod-bank", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "FMOD Studio bank inventory walks the RIFF FEV chunks and exposes each SND chunk's FSB5. Encrypted banks are listed as encrypted payloads without decryption, and event/bus metadata chunks are not interpreted.",
+    createReader: (path, options) =>
+      new FmodBankArtifactReader(path, sourceOf(options)),
+  }),
+  "wwise-wem": container("wwise-wem", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "Wwise WEM inventory lists RIFF/RIFX chunks and the declared fmt fields. Wwise Vorbis, Opus and ADPCM payloads are not decoded or rebuilt into standard containers.",
+    createReader: (path, options) =>
+      new WwiseWemArtifactReader(path, sourceOf(options)),
+  }),
+  "wwise-bnk": container("wwise-bnk", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "Wwise SoundBank inventory exposes media indexed by DIDX inside DATA and counts HIRC objects without interpreting the event hierarchy.",
+    createReader: (path, options) =>
+      new WwiseBnkArtifactReader(path, sourceOf(options)),
+  }),
+  "wwise-pck": container("wwise-pck", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "Wwise file package (AKPK) inventory exposes banks, streamed media and externals from the lookup tables, grouped by language, without decoding them.",
+    createReader: (path, options) =>
+      new WwisePckArtifactReader(path, sourceOf(options)),
   }),
   "gamemaker-data": container("gamemaker-data", {
     ...EXTRACTABLE_ROLE_CONTAINER,

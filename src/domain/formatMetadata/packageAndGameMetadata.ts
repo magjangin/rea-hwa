@@ -873,3 +873,132 @@ export const criwareUsmEntryMetadataSchema = z.strictObject({
 export type CriwareUsmEntryMetadata = z.infer<
   typeof criwareUsmEntryMetadataSchema
 >;
+
+const audioChunk = z.strictObject({
+  /** Four characters of the chunk FourCC as stored. */
+  id: z.string(),
+  offset,
+  length: uint32,
+});
+const audioByteOrder = z.enum(["little", "big"]);
+
+/** FMOD FSB5 sound bank header; sample payloads stay undecoded. */
+export const fmodFsb5MetadataSchema = z.strictObject({
+  kind: z.literal("fmod-fsb5"),
+  version: uint32,
+  sample_count: uint32,
+  codec_id: uint32,
+  codec: z.string(),
+  header_size: uint32,
+  sample_headers_size: uint32,
+  name_table_size: uint32,
+  data_size: uint32,
+});
+export type FmodFsb5Metadata = z.infer<typeof fmodFsb5MetadataSchema>;
+
+export const fmodFsb5EntryMetadataSchema = z.strictObject({
+  kind: z.literal("fmod-fsb5-entry"),
+  index: uint32,
+  name: z.string().nullable(),
+  codec: z.string(),
+  sample_rate: uint32.nullable(),
+  channels: uint8,
+  frame_count: uint32,
+  loop_start: uint32.nullable(),
+  loop_end: uint32.nullable(),
+  data_offset: offset,
+});
+export type FmodFsb5EntryMetadata = z.infer<typeof fmodFsb5EntryMetadataSchema>;
+
+/** FMOD Studio bank (RIFF `FEV `) chunk table and embedded FSB5 status. */
+export const fmodBankMetadataSchema = z.strictObject({
+  kind: z.literal("fmod-bank"),
+  riff_declared_size: uint32,
+  /** First word of the `FMT ` chunk, when present. */
+  format_version: uint32.nullable(),
+  chunks: z.array(audioChunk),
+  sound_bank_count: uint32,
+  encrypted_sound_bank_count: uint32,
+});
+export type FmodBankMetadata = z.infer<typeof fmodBankMetadataSchema>;
+
+export const fmodBankEntryMetadataSchema = z.strictObject({
+  kind: z.literal("fmod-bank-entry"),
+  index: uint32,
+  chunk_offset: offset,
+  /** FSB5 start within the file; null when no FSB5 magic was visible. */
+  fsb_offset: offset.nullable(),
+  encrypted: z.boolean(),
+});
+export type FmodBankEntryMetadata = z.infer<typeof fmodBankEntryMetadataSchema>;
+
+/** Audiokinetic Wwise RIFF/RIFX `.wem` stream with its declared fmt fields. */
+export const wwiseWemMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-wem"),
+  byte_order: audioByteOrder,
+  riff_declared_size: uint32,
+  format_tag: uint16.nullable(),
+  codec: z.string(),
+  channels: uint16.nullable(),
+  sample_rate: uint32.nullable(),
+  avg_bytes_per_sec: uint32.nullable(),
+  block_align: uint16.nullable(),
+  bits_per_sample: uint16.nullable(),
+  chunks: z.array(audioChunk),
+});
+export type WwiseWemMetadata = z.infer<typeof wwiseWemMetadataSchema>;
+
+export const wwiseWemEntryMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-wem-entry"),
+  index: uint32,
+  chunk_id: z.string(),
+});
+export type WwiseWemEntryMetadata = z.infer<typeof wwiseWemEntryMetadataSchema>;
+
+/** Audiokinetic Wwise SoundBank (`BKHD` sections) with its media index. */
+export const wwiseBnkMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-bnk"),
+  byte_order: audioByteOrder,
+  bank_version: uint32,
+  bank_id: uint32,
+  language_id: uint32.nullable(),
+  sections: z.array(audioChunk),
+  media_count: uint32,
+  hirc_object_count: uint32.nullable(),
+});
+export type WwiseBnkMetadata = z.infer<typeof wwiseBnkMetadataSchema>;
+
+export const wwiseBnkEntryMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-bnk-entry"),
+  index: uint32,
+  media_id: uint32,
+  /** Offset of the media from the start of the `DATA` payload. */
+  data_offset: offset,
+});
+export type WwiseBnkEntryMetadata = z.infer<typeof wwiseBnkEntryMetadataSchema>;
+
+/** Audiokinetic Wwise file package (`AKPK`) lookup tables. */
+export const wwisePckMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-pck"),
+  byte_order: audioByteOrder,
+  version: uint32,
+  languages: z.array(
+    z.strictObject({ id: uint32, name: z.string().nullable() }),
+  ),
+  bank_count: uint32,
+  stream_count: uint32,
+  /** Null when the header has no externals table. */
+  external_count: uint32.nullable(),
+});
+export type WwisePckMetadata = z.infer<typeof wwisePckMetadataSchema>;
+
+export const wwisePckEntryMetadataSchema = z.strictObject({
+  kind: z.literal("wwise-pck-entry"),
+  table: z.enum(["bank", "stream", "external"]),
+  /** Decimal file ID; externals use 64-bit IDs. */
+  file_id: z.string(),
+  language_id: uint32,
+  block_size: uint32,
+  start_block: uint32,
+});
+export type WwisePckEntryMetadata = z.infer<typeof wwisePckEntryMetadataSchema>;

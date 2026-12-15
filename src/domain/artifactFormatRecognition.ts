@@ -19,6 +19,12 @@ import { hasCriwareAwbHeader } from "./criwareAwb.js";
 import { hasCriwareAcbHeader } from "./criwareAcb.js";
 import { hasCriwareCpkHeader } from "./criwareCpk.js";
 import { hasCriwareUsmHeader } from "./criwareUsm.js";
+import { hasFmodBankHeader, hasFmodFsb5Header } from "./fmodAudio.js";
+import {
+  hasWwiseBnkHeader,
+  hasWwisePckHeader,
+  hasWwiseWemHeader,
+} from "./wwiseAudio.js";
 import { hasGamemakerDataHeader } from "./gamemakerData.js";
 import {
   locateUnrealPakFooter,
@@ -235,6 +241,12 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
   when("criware-acb", hasCriwareAcbHeader),
   when("criware-cpk", hasCriwareCpkHeader),
   when("criware-usm", hasCriwareUsmHeader),
+  when("fmod-fsb5", hasFmodFsb5Header),
+  when("fmod-bank", hasFmodBankHeader),
+  // Before riff-xma2: a Wwise stream can use the XMA2 tag with an `akd ` chunk.
+  when("wwise-wem", hasWwiseWemHeader),
+  when("wwise-bnk", hasWwiseBnkHeader),
+  when("wwise-pck", hasWwisePckHeader),
   when("gamemaker-data", hasGamemakerDataHeader),
   when("unityfs", hasUnityFsHeader),
   when(

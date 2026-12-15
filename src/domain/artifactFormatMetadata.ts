@@ -48,6 +48,8 @@ import {
   criwareAcbEntryMetadataSchema,
   criwareCpkMetadataSchema,
   criwareCpkEntryMetadataSchema,
+  criwareUsmMetadataSchema,
+  criwareUsmEntryMetadataSchema,
   gamemakerDataMetadataSchema,
   gamemakerDataEntryMetadataSchema,
   wxapkgEntryMetadataSchema,
@@ -149,6 +151,8 @@ export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
   criwareAcbEntryMetadataSchema,
   criwareCpkMetadataSchema,
   criwareCpkEntryMetadataSchema,
+  criwareUsmMetadataSchema,
+  criwareUsmEntryMetadataSchema,
   gamemakerDataMetadataSchema,
   gamemakerDataEntryMetadataSchema,
   wxapkgMetadataSchema,
@@ -318,6 +322,13 @@ const declarationsByKind: {
   "criware-cpk":
     "Its fields come from the CPK header and TOC @UTF tables, which content comparison covers.",
   "criware-cpk-entry": declaredFields("source_path", "extract_size"),
+  "criware-usm":
+    "Its fields come from CRID, @SFV, and @SFA @UTF header chunks, which content comparison covers.",
+  "criware-usm-entry": declaredFields(
+    "chunk_id",
+    "payload_type",
+    "channel_number",
+  ),
   "gamemaker-data":
     "Its fields come from the FORM and GEN8 headers, which content comparison covers.",
   "gamemaker-data-entry": declaredFields("chunk_id"),

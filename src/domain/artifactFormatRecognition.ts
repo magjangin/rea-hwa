@@ -18,6 +18,7 @@ import { hasGodotPckHeader } from "./godotPckFormat.js";
 import { hasCriwareAwbHeader } from "./criwareAwb.js";
 import { hasCriwareAcbHeader } from "./criwareAcb.js";
 import { hasCriwareCpkHeader } from "./criwareCpk.js";
+import { hasCriwareUsmHeader } from "./criwareUsm.js";
 import { hasGamemakerDataHeader } from "./gamemakerData.js";
 import {
   locateUnrealPakFooter,
@@ -233,6 +234,7 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
   when("criware-awb", hasCriwareAwbHeader),
   when("criware-acb", hasCriwareAcbHeader),
   when("criware-cpk", hasCriwareCpkHeader),
+  when("criware-usm", hasCriwareUsmHeader),
   when("gamemaker-data", hasGamemakerDataHeader),
   when("unityfs", hasUnityFsHeader),
   when(

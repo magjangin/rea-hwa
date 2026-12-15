@@ -277,6 +277,7 @@ export interface ArtifactReader {
     | "criware-awb"
     | "criware-acb"
     | "criware-cpk"
+    | "criware-usm"
     | "gamemaker-data"
     | "wxapkg"
     | "tar"

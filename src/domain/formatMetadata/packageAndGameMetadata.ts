@@ -844,3 +844,32 @@ export const criwareCpkEntryMetadataSchema = z.strictObject({
 export type CriwareCpkEntryMetadata = z.infer<
   typeof criwareCpkEntryMetadataSchema
 >;
+
+/** Parsed CriWare Sofdec2 USM (CRID) movie container metadata. */
+export const criwareUsmMetadataSchema = z.strictObject({
+  kind: z.literal("criware-usm"),
+  crid_filename: z.string().nullable(),
+  chunk_count: uint32,
+  width: uint32.nullable(),
+  height: uint32.nullable(),
+  video_codec: uint32.nullable(),
+  audio_codec: uint32.nullable(),
+  sample_rate: uint32.nullable(),
+  channels: uint8.nullable(),
+  has_video: z.boolean(),
+  has_audio: z.boolean(),
+  has_alpha: z.boolean(),
+});
+export type CriwareUsmMetadata = z.infer<typeof criwareUsmMetadataSchema>;
+
+export const criwareUsmEntryMetadataSchema = z.strictObject({
+  kind: z.literal("criware-usm-entry"),
+  index: uint32,
+  chunk_id: z.string().length(4),
+  payload_type: z.enum(["stream", "header", "section-end", "seek"]),
+  channel_number: uint16,
+  declared_offset: offset,
+});
+export type CriwareUsmEntryMetadata = z.infer<
+  typeof criwareUsmEntryMetadataSchema
+>;

@@ -32,6 +32,7 @@ export const BINARY_TARGET_FORMAT_KINDS = {
   "criware-awb": "archive",
   "criware-acb": "archive",
   "criware-cpk": "archive",
+  "criware-usm": "archive",
   "gamemaker-data": "archive",
   wxapkg: "archive",
   tar: "archive",

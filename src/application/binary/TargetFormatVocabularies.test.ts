@@ -118,6 +118,7 @@ const TARGETS: TargetFixtures = {
   "criware-awb": { ...archive, format: "criware-awb" },
   "criware-acb": { ...archive, format: "criware-acb" },
   "criware-cpk": { ...archive, format: "criware-cpk" },
+  "criware-usm": { ...archive, format: "criware-usm" },
   "gamemaker-data": { ...archive, format: "gamemaker-data" },
   wxapkg: { ...archive, format: "wxapkg" },
   tar: { ...archive, format: "tar" },

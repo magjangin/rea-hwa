@@ -87,6 +87,7 @@ import { UnrealPakArtifactReader } from "./UnrealPakArtifactReader.js";
 import { CriwareAwbArtifactReader } from "./CriwareAwbArtifactReader.js";
 import { CriwareAcbArtifactReader } from "./CriwareAcbArtifactReader.js";
 import { CriwareCpkArtifactReader } from "./CriwareCpkArtifactReader.js";
+import { CriwareUsmArtifactReader } from "./CriwareUsmArtifactReader.js";
 import { GamemakerDataArtifactReader } from "./GamemakerDataArtifactReader.js";
 import { WxapkgArtifactReader } from "./WxapkgArtifactReader.js";
 import { ArArtifactReader } from "./ArArtifactReader.js";
@@ -504,6 +505,13 @@ const NON_ZIP_FORMATS = {
       "CriWare CPK inventory reads unencrypted @UTF header/TOC tables and extracts uncompressed members. Encrypted @UTF tables and CRILAYLA-compressed members are not decrypted or decompressed.",
     createReader: (path, options) =>
       new CriwareCpkArtifactReader(path, sourceOf(options)),
+  }),
+  "criware-usm": container("criware-usm", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "CriWare Sofdec2 USM (CRID) inventory parses CRID/@SFV/@SFA @UTF metadata chunks and exposes video/audio/alpha chunk payloads without decoding or decrypting elementary streams.",
+    createReader: (path, options) =>
+      new CriwareUsmArtifactReader(path, sourceOf(options)),
   }),
   "gamemaker-data": container("gamemaker-data", {
     ...EXTRACTABLE_ROLE_CONTAINER,

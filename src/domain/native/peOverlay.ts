@@ -124,6 +124,7 @@ export const PE_OVERLAY_LEADING_FORMATS = [
   "criware-awb",
   "criware-acb",
   "criware-cpk",
+  "criware-usm",
   "gamemaker-data",
   "evtx",
   "sqlite",

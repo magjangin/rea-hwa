@@ -12,6 +12,11 @@ import {
   runIl2CppAsm,
   checkMachOEncryption,
 } from "../../../src/tools/il2cppAsm.js";
+import {
+  runIl2CppCallers,
+  runIl2CppDiff,
+  runIl2CppFields,
+} from "../../../src/tools/il2cppScan.js";
 
 describe("PE and IL2CPP Slicing Tools TS Wrappers", () => {
   it("runPeSlice executes pe_slice.py and returns standard process result", async () => {
@@ -41,6 +46,30 @@ describe("PE and IL2CPP Slicing Tools TS Wrappers", () => {
     expect(result.stderr).toContain("오류");
   });
 
+  it("il2cpp_scan wrappers pass their subcommand and fail cleanly on missing inputs", async () => {
+    const results = await Promise.all([
+      runIl2CppCallers({
+        binaryPath: "non_existent.so",
+        dumpCsPath: "non_existent.cs",
+        methods: ["Cls::Run"],
+      }),
+      runIl2CppFields({
+        binaryPath: "non_existent.so",
+        dumpCsPath: "non_existent.cs",
+        className: "Cls",
+        field: "score",
+      }),
+      runIl2CppDiff({
+        old: { dumpCsPath: "old_missing.cs" },
+        new: { dumpCsPath: "new_missing.cs" },
+      }),
+    ]);
+    for (const result of results) {
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr).toContain("오류");
+    }
+  });
+
   it("checkMachOEncryption correctly returns false for non-encrypted or non-macho file", async () => {
     const isEncrypted = await checkMachOEncryption(
       resolve(process.cwd(), "package.json"),
@@ -60,6 +89,7 @@ describe("Python tool launcher", () => {
   it("locates tools relative to the module, not the working directory", () => {
     expect(existsSync(defaultToolScript("pe_slice.py"))).toBe(true);
     expect(existsSync(defaultToolScript("il2cpp_asm.py"))).toBe(true);
+    expect(existsSync(defaultToolScript("il2cpp_scan.py"))).toBe(true);
   });
 
   it("tries py -3 on Windows before giving up", () => {

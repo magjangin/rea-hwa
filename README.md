@@ -15,6 +15,7 @@
 
 - **PE 슬라이싱 도구를 추가했습니다:** `tools/pe_slice.py`, `tools/pe-slice.mjs`. Unity `GameAssembly.dll`처럼 10MB가 넘는 PE에서 필요한 함수만 담은 1MB 미만 슬라이스 DLL을 만들어, Ghidra 분석 타임아웃과 메모리 부족을 피합니다.
 - **IL2CPP 어셈블리 도구를 추가했습니다:** `tools/il2cpp_asm.py`, `tools/il2cpp-asm.mjs`. Android `libil2cpp.so`, iOS `UnityFramework` 같은 ARM64/x64 바이너리를 `dump.cs`, `script.json` 주석이 달린 어셈블리로 바로 뽑습니다.
+- **IL2CPP 코드 검색 도구를 추가했습니다:** `tools/il2cpp_scan.py`, `tools/il2cpp-scan.mjs`. Ghidra 없이 게임 코드 전체에서 메서드를 부르는 곳(`callers`), 필드를 읽고 쓰는 곳(`fields`), 두 게임 버전 사이에 바뀐 메서드(`diff`)를 찾습니다.
 - **에이전트 라우팅 지침을 `AGENTS.md`에 넣었습니다:** 큰 PE나 `GameAssembly.dll`은 `open_binary` 전에 슬라이싱부터 하도록 안내합니다.
 - **Ghidra 시드 전용 임포트 모드(`REA_GHIDRA_ANALYSIS_MODE=seed-only`):** `REA_GHIDRA_SEED_FILE`과 함께 설정하면 전체 자동 분석(`-noanalysis`)을 건너뛰고 지정한 시드 주소만 빠르게 분석합니다.
 - **MCP 도구 개별 제외(`REA_MCP_EXCLUDE_TOOLS`):** 쉼표로 구분한 도구 이름을 지정해 에이전트 컨텍스트 토큰을 절약할 수 있습니다.
@@ -113,11 +114,25 @@ When running REA against massive Windows PE binaries (such as Unity's `GameAssem
   node tools/il2cpp-asm.mjs --check-encryption Payload/Game.app/Frameworks/UnityFramework.framework/UnityFramework
   ```
 
-### 3. Built-in Agent Routing Guidelines
+### 3. Whole-Game IL2CPP Search (`tools/il2cpp_scan.py` / `tools/il2cpp-scan.mjs`)
+
+Answers three questions across the whole binary without a disassembler session, using only Il2CppDumper's `dump.cs` (`script.json` optional):
+
+- **`callers`**: every direct `call`/`jmp` (x64) or `bl`/`b` (ARM64) to a method. x64 hits are confirmed to start on an instruction boundary. Methods that share one address after identical-code folding are reported, since a call there may target any of them.
+- **`fields`**: reads, writes and read-modify-writes of an instance field (`[reg + offset]`) in the field's class, extra classes, or the whole game (`--all`). Auto-properties can be named by their property name.
+- **`diff`**: methods and classes added or removed between two versions and, with both binaries, methods whose code changed. Branch targets and data references are compared by name, so code that only moved is not reported as changed.
+- **Usage**:
+  ```bash
+  node tools/il2cpp-scan.mjs callers --binary GameAssembly.dll --dump dump.cs --script-json script.json --method "ScoreManager::AddScore"
+  node tools/il2cpp-scan.mjs fields --binary GameAssembly.dll --dump dump.cs --class ScoreManager --field score
+  node tools/il2cpp-scan.mjs diff --old-binary old/GameAssembly.dll --old-dump old/dump.cs --new-binary new/GameAssembly.dll --new-dump new/dump.cs --out diff.txt
+  ```
+
+### 4. Built-in Agent Routing Guidelines
 
 `AGENTS.md` and `SKILL.md` are pre-configured to guide AI assistants: for PE binaries >10MB or `GameAssembly.dll`, agents automatically slice target functions first, ensuring responsive analysis without context freezes. See [tools/README.md](tools/README.md) for full documentation.
 
-### 4. Ghidra Seed-Only Mode & Context Optimization
+### 5. Ghidra Seed-Only Mode & Context Optimization
 
 - **Seed-Only Import (`REA_GHIDRA_ANALYSIS_MODE=seed-only`)**: When paired with `REA_GHIDRA_SEED_FILE`, Ghidra skips whole-program auto-analysis (`-noanalysis`) and disassembles only seeded addresses and loader symbols. Mutually exclusive with `REA_GHIDRA_DISABLED_ANALYZERS`, `REA_GHIDRA_CHECKPOINT_DIR`, and `REA_GHIDRA_PROJECT_PATH`.
 - **Per-Tool MCP Exclusion (`REA_MCP_EXCLUDE_TOOLS`)**: Comma-separated tool names to omit from MCP tool advertisement and instructions, reducing agent context token usage.

@@ -130,6 +130,7 @@
   "scripts": {
     "tool:pe-slice": "node tools/pe-slice.mjs",
     "tool:il2cpp-asm": "node tools/il2cpp-asm.mjs",
+    "tool:il2cpp-scan": "node tools/il2cpp-scan.mjs",
     "release:notes": "node scripts/release-notes.mjs",
     "deps:check": "node scripts/check-dependency-install.mjs",
     "pack:build-computer-runtime": "node scripts/pack-build-computer-runtime.mjs",

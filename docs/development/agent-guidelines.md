@@ -140,7 +140,9 @@ Required agent routing workflow:
    (and `--script-json` from Il2CppDumper if available) to produce a lightweight
    slice DLL (<1MB). For Android/iOS/Mach-O IL2CPP binaries, use
    `tools/il2cpp_asm.py` (or `node tools/il2cpp-asm.mjs`) to generate annotated
-   assembly directly.
+   assembly directly. To decide which function to slice, `tools/il2cpp_scan.py`
+   finds callers of a method, reads and writes of a field, or methods changed
+   between two game versions across the whole binary.
 3. **Open the Slice**: Call `open_binary` targeting the generated slice PE
    (`<name>.dll`), then inspect the target function with `procedure_pseudo_code`
    or `procedure_assembly` using the printed VA.

@@ -345,6 +345,9 @@ explicit path or endpoint and do not need it.
   or iOS/macOS `UnityFramework`), inspect annotated disassembly directly using `tools/il2cpp_asm.py`
   (or `node tools/il2cpp-asm.mjs`). Then call `open_binary` on the generated slice PE (`<target>_slice.dll`)
   and proceed with `procedure_pseudo_code` or `procedure_assembly` at the printed VA.
+  To find what calls a method, what reads or writes a field, or what changed
+  between two game versions, run `tools/il2cpp_scan.py` (`callers`, `fields`,
+  `diff`; or `node tools/il2cpp-scan.mjs`) on the whole binary before slicing.
   Without an Il2CppDumper dump, `inspect_il2cpp_metadata` with `binary_path` set to
   `GameAssembly.dll` links method names to RVAs; pass a linked `code` RVA to `--rva`.
 - Native executable, library, or analysis database: `open_binary`, then

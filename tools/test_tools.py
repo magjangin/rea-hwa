@@ -1,4 +1,4 @@
-"""Regression tests for pe_slice.py, il2cpp_asm.py and their Node wrappers.
+"""Regression tests for pe_slice.py, il2cpp_asm.py, il2cpp_scan.py and their Node wrappers.
 
 Run: python -I -m unittest discover -s tools -p "test_*.py"
 Uses small synthetic PE/ELF fixtures built in memory; needs capstone for the
@@ -223,6 +223,172 @@ class Il2cppAsmTests(TempDirCase):
         self.assertIn("잘렸습니다", r.stderr)
 
 
+# ───────────────────────── il2cpp_scan ─────────────────────────
+
+def build_code(machine, code_at, fill=b"\xCC"):
+    """ELF header + code at file offsets; gaps hold padding like a real linker."""
+    size = max(off + len(c) for off, c in code_at.items())
+    blob = bytearray(fill * size)
+    blob[0:0x14] = bytes(0x14)
+    blob[0:4] = b"\x7fELF"
+    struct.pack_into("<H", blob, 0x12, machine)
+    for off, c in code_at.items():
+        blob[off:off + len(c)] = c
+    return bytes(blob)
+
+
+def scan_dump(methods, fields=(), cls="Cls", namespace="Game", extra=""):
+    """dump.cs with one class: fields [(decl, offset)], methods [(rva, signature)] (offset == rva)."""
+    lines = [f"// Namespace: {namespace}", f"public class {cls} // TypeDefIndex: 1", "{", "\t// Fields"]
+    lines += [f"\t{decl}; // {off:#x}" for decl, off in fields]
+    lines += ["", "\t// Methods", ""]
+    for rva, sig in methods:
+        lines += [f"\t// RVA: {rva:#x} Offset: {rva:#x} VA: {rva:#x}", f"\t{sig} {{ }}", ""]
+    lines += ["}", extra]
+    return "\n".join(lines)
+
+
+def arm(*words):
+    return b"".join(struct.pack("<I", w) for w in words)
+
+
+X64_RET = b"\xC3"
+ARM_RET = 0xD65F03C0
+
+
+def x64_rel(op, site, dest):
+    return bytes([op]) + struct.pack("<i", dest - (site + 5))
+
+
+@unittest.skipUnless(HAVE_CAPSTONE, "capstone required")
+class Il2cppScanTests(TempDirCase):
+    def scan(self, *args):
+        return run("il2cpp_scan.py", *args)
+
+    def test_callers_x64_finds_call_and_tail_jump_and_drops_mid_instruction_bytes(self):
+        # A: call C   B: jmp C   C: ret   D: movabs rax, <bytes that look like call C>
+        decoy_site = 0x402
+        decoy = b"\x48\xB8" + x64_rel(0xE8, decoy_site, 0x300) + b"\x00\x00\x00" + X64_RET
+        elf = self.write("lib.so", build_code(0x3E, {
+            0x100: x64_rel(0xE8, 0x100, 0x300) + X64_RET,
+            0x200: x64_rel(0xE9, 0x200, 0x300),
+            0x300: X64_RET,
+            0x400: decoy,
+        }))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void A()"), (0x200, "public void B()"),
+                                                (0x300, "public void C()"), (0x400, "public void D()")]))
+        r = self.scan("callers", "--binary", elf, "--dump", dump, "--method", "Cls::C")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("직접 호출 2곳", r.stdout)
+        self.assertIn("Game.Cls::A\n  0x00000100  call", r.stdout)
+        self.assertIn("Game.Cls::B\n  0x00000200  jmp", r.stdout)
+        self.assertNotIn("Game.Cls::D\n", r.stdout)
+        self.assertIn("1개는 버렸습니다", r.stdout)
+
+    def test_callers_arm64_and_shared_address_warning(self):
+        elf = self.write("lib.so", build_code(0xB7, {
+            0x100: arm(0x94000040, ARM_RET),          # bl 0x200
+            0x180: arm(0x14000020),                   # b 0x200 (tail call)
+            0x200: arm(ARM_RET),
+        }, fill=b"\x00"))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void A()"), (0x180, "public void B()"),
+                                                (0x200, "public void C()"), (0x200, "public void Twin()")]))
+        r = self.scan("callers", "--binary", elf, "--dump", dump, "--method", "Cls::C")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("0x00000100  bl", r.stdout)
+        self.assertIn("0x00000180  b ", r.stdout)
+        self.assertIn("메서드 2개가 같은 코드를 공유", r.stdout)
+
+    def test_callers_unknown_method_lists_class_methods(self):
+        elf = self.write("lib.so", build_code(0x3E, {0x100: X64_RET}))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void A()")]))
+        r = self.scan("callers", "--binary", elf, "--dump", dump, "--method", "Cls::Nope")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("메서드를 찾지 못했습니다", r.stderr)
+        self.assertIn("A", r.stderr)
+
+    def test_fields_x64_classifies_write_read_modify_by_property_name(self):
+        elf = self.write("lib.so", build_code(0x3E, {
+            0x100: b"\x89\x51\x18" + X64_RET,          # mov [rcx+0x18], edx
+            0x200: b"\x8B\x41\x18" + X64_RET,          # mov eax, [rcx+0x18]
+            0x300: b"\xFF\x41\x18" + X64_RET,          # inc dword [rcx+0x18]
+            0x400: b"\x8B\x41\x20" + X64_RET,          # other field: mov eax, [rcx+0x20]
+        }))
+        dump = self.write("dump.cs", scan_dump(
+            [(0x100, "public void set_Count(int value)"), (0x200, "public int get_Count()"),
+             (0x300, "public void Add()"), (0x400, "public int get_Other()")],
+            fields=[("private int <Count>k__BackingField", 0x18), ("private int other", 0x20)]))
+        r = self.scan("fields", "--binary", elf, "--dump", dump, "--class", "Cls", "--field", "Count")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("<Count>k__BackingField (int, 오프셋 0x18)", r.stdout)
+        self.assertIn("결과: 수정 1곳, 쓰기 1곳, 읽기 1곳", r.stdout)
+        self.assertNotIn("get_Other", r.stdout)
+
+    def test_fields_arm64_load_and_store(self):
+        elf = self.write("lib.so", build_code(0xB7, {
+            0x100: arm(0xB9001801, ARM_RET),            # str w1, [x0, #0x18]
+            0x200: arm(0xB9401800, ARM_RET),            # ldr w0, [x0, #0x18]
+        }, fill=b"\x00"))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void Set(int v)"), (0x200, "public int Get()")],
+                                               fields=[("public int score", 0x18)]))
+        r = self.scan("fields", "--binary", elf, "--dump", dump, "--class", "Cls", "--field", "score")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("결과: 쓰기 1곳, 읽기 1곳", r.stdout)
+
+    def test_fields_refuses_static_field(self):
+        elf = self.write("lib.so", build_code(0x3E, {0x100: X64_RET}))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void A()")],
+                                               fields=[("public static Cls Instance", 0x0)]))
+        r = self.scan("fields", "--binary", elf, "--dump", dump, "--class", "Cls", "--field", "Instance")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("정적(static) 필드", r.stderr)
+
+    def test_diff_separates_moved_changed_added_removed(self):
+        def body_e(value):
+            return b"\xB8" + struct.pack("<I", value) + X64_RET          # mov eax, value ; ret
+        old = self.write("old.so", build_code(0x3E, {
+            0x100: x64_rel(0xE8, 0x100, 0x200) + X64_RET,                # A: call B
+            0x200: X64_RET,                                              # B
+            0x300: X64_RET,                                              # D (removed later)
+            0x400: body_e(1),                                            # E
+        }))
+        new = self.write("new.so", build_code(0x3E, {
+            0x180: x64_rel(0xE8, 0x180, 0x300) + X64_RET,                # A moved, B moved further
+            0x300: X64_RET,                                              # B
+            0x380: X64_RET,                                              # C (added)
+            0x480: body_e(2),                                            # E changed
+        }))
+        old_dump = self.write("old.cs", scan_dump([(0x100, "public void A()"), (0x200, "public void B()"),
+                                                   (0x300, "public void D()"), (0x400, "public int E()")]))
+        new_dump = self.write("new.cs", scan_dump([(0x180, "public void A()"), (0x300, "public void B()"),
+                                                   (0x380, "public void C()"), (0x480, "public int E()")]))
+        r = self.scan("diff", "--old-binary", old, "--old-dump", old_dump, "--new-binary", new, "--new-dump", new_dump)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("메서드: 추가 1, 삭제 1, 공통 3", r.stdout)
+        self.assertIn("내용 바뀜 1, 위치만 바뀜 2, 그대로 0", r.stdout)
+        self.assertIn("## 내용이 바뀐 메서드 (1)\n  Game.Cls::public int E()", r.stdout)
+
+    def test_diff_without_binaries_compares_names_only(self):
+        old_dump = self.write("old.cs", scan_dump([(0x100, "public void A()")]))
+        new_dump = self.write("new.cs", scan_dump([(0x100, "public void A()"), (0x200, "public void A(int x)")]))
+        r = self.scan("diff", "--old-dump", old_dump, "--new-dump", new_dump)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("메서드: 추가 1, 삭제 0, 공통 1", r.stdout)
+        self.assertIn("내용 비교는 하지 않았습니다", r.stdout)
+
+    def test_dump_parser_reads_generic_instances_and_ignores_attribute_rvas(self):
+        import il2cpp_scan
+        generic = "\n".join(["\t/* GenericInstMethod :", "\t|", "\t|-RVA: 0x500 Offset: 0x500 VA: 0x500",
+                             "\t|-List<System.Int32>.Add", "\t*/"])
+        text = scan_dump([(0x100, "public void A()")]).replace(
+            "\t// Methods\n", "\t// Methods\n\t[Attr] // RVA: 0x999 Offset: 0x999 VA: 0x999\n") + "\n" + \
+            scan_dump([(0x200, "public void Add(T item)")], cls="List<T>", namespace="", extra=generic)
+        dump = il2cpp_scan.Dump(self.write("dump.cs", text))
+        self.assertNotIn(0x999, dump.by_rva)
+        self.assertEqual([(m.cls, m.name) for m in dump.by_rva[0x500]], [("List<System.Int32>", "Add")])
+        self.assertEqual(dump.containing(0x510), 0x500)
+
+
 # ───────────────────────── Node wrappers ─────────────────────────
 
 @unittest.skipUnless(NODE, "node required")
@@ -231,7 +397,8 @@ class WrapperTests(TempDirCase):
         return subprocess.run([NODE, str(TOOLS / script), *args], capture_output=True, text=True, encoding="utf-8")
 
     def test_forwards_success(self):
-        for wrapper, tag in (("il2cpp-asm.mjs", "il2cpp_asm"), ("pe-slice.mjs", "pe_slice")):
+        for wrapper, tag in (("il2cpp-asm.mjs", "il2cpp_asm"), ("pe-slice.mjs", "pe_slice"),
+                             ("il2cpp-scan.mjs", "il2cpp_scan")):
             r = self.node(wrapper, "--version")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn(tag, r.stdout)

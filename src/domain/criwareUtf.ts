@@ -126,16 +126,24 @@ const readUtfField = (
   }
 };
 
-/** Parse the 8-byte @UTF header to obtain total table byte length (`8 + tableSize`). */
-export const readCriwareUtfTableLength = (
+export interface CriwareUtfHeaderBounds {
+  readonly tableLength: number;
+  readonly dataStart: number;
+}
+
+/** Parse the 32-byte @UTF header to obtain total table length and data section start. */
+export const readCriwareUtfHeaderBounds = (
   bytes: Uint8Array,
   format = "criware-utf",
-): number => {
-  if (bytes.length < 8)
+): CriwareUtfHeaderBounds => {
+  if (bytes.length < CRIWARE_UTF_HEADER_BYTES)
     throw truncatedInput(format, "@UTF header is truncated", {
       offset: 0,
       field: "header",
-      extent: { availableBytes: bytes.length, requiredBytes: 8 },
+      extent: {
+        availableBytes: bytes.length,
+        requiredBytes: CRIWARE_UTF_HEADER_BYTES,
+      },
     });
   if (!hasCriwareUtfHeader(bytes))
     throw malformedInput(format, "expected @UTF", {
@@ -143,16 +151,20 @@ export const readCriwareUtfTableLength = (
       field: "magic",
     });
   const reader = new BinaryReader(bufferView(bytes), false, format);
-  return 8 + reader.u32(4);
+  return {
+    tableLength: 8 + reader.u32(4),
+    dataStart: 8 + reader.u32(16),
+  };
 };
 
 /**
- * Parse a complete CriWare `@UTF` table buffer (big-endian).
+ * Parse a CriWare `@UTF` table buffer (big-endian).
  * Blob values (`type === 11`) return byte offsets relative to the start of `bytes`.
  */
 export const parseCriwareUtfTable = (
   bytes: Uint8Array,
   format = "criware-utf",
+  options?: { readonly allowTruncatedData?: boolean },
 ): CriwareUtfTable => {
   if (bytes.length < CRIWARE_UTF_HEADER_BYTES)
     throw truncatedInput(format, "@UTF header is truncated", {
@@ -170,15 +182,25 @@ export const parseCriwareUtfTable = (
     });
   const reader = new BinaryReader(bufferView(bytes), false, format);
   const tableSize = reader.u32(4);
-  if (8 + tableSize > bytes.length)
+  const dataStart = 8 + reader.u32(16);
+  if (options?.allowTruncatedData !== true && 8 + tableSize > bytes.length)
     throw truncatedInput(format, "@UTF table is truncated", {
       offset: 4,
       field: "table_size",
       extent: { availableBytes: bytes.length, requiredBytes: 8 + tableSize },
     });
+  if (dataStart > bytes.length)
+    throw truncatedInput(
+      format,
+      "@UTF metadata before data section is truncated",
+      {
+        offset: 16,
+        field: "data_offset",
+        extent: { availableBytes: bytes.length, requiredBytes: dataStart },
+      },
+    );
   const rowsStart = 8 + reader.u16(10);
   const stringsStart = 8 + reader.u32(12);
-  const dataStart = 8 + reader.u32(16);
   const tableNameOffset = reader.u32(20);
   const numColumns = reader.u16(24);
   const rowWidth = reader.u16(26);

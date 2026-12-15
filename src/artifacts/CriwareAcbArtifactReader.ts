@@ -3,8 +3,9 @@ import { malformedArtifact } from "../resources/index.js";
 import { ParseFailureError } from "../domain/parseFailure.js";
 import { summarizeCriwareAcb } from "../domain/criwareAcb.js";
 import {
+  CRIWARE_UTF_HEADER_BYTES,
   MAX_CRIWARE_UTF_TABLE_BYTES,
-  readCriwareUtfTableLength,
+  readCriwareUtfHeaderBounds,
 } from "../domain/criwareUtf.js";
 import type { CriwareAcbMetadata } from "../domain/formatMetadata/packageAndGameMetadata.js";
 import type { StableRegularFileDescriptor } from "../filesystem/RegularFile.js";
@@ -38,35 +39,40 @@ export class CriwareAcbArtifactReader extends PositionalArtifactReader<CriwareAc
       this.format,
       handle,
       0,
-      Math.min(initial.size, 8),
+      Math.min(initial.size, CRIWARE_UTF_HEADER_BYTES),
       initial.size,
       signal,
     );
-    let tableLength: number;
+    let bounds;
     try {
-      tableLength = readCriwareUtfTableLength(hdrBytes, this.format);
+      bounds = readCriwareUtfHeaderBounds(hdrBytes, this.format);
     } catch (error) {
       if (error instanceof ParseFailureError)
         throw malformedArtifact(this.format, error.message);
       throw error;
     }
-    if (tableLength > MAX_CRIWARE_UTF_TABLE_BYTES)
+    if (bounds.dataStart > MAX_CRIWARE_UTF_TABLE_BYTES)
       throw malformedArtifact(
         this.format,
-        `@UTF table size ${String(tableLength)} exceeds ${String(MAX_CRIWARE_UTF_TABLE_BYTES)} bytes`,
+        `@UTF metadata size ${String(bounds.dataStart)} exceeds ${String(MAX_CRIWARE_UTF_TABLE_BYTES)} bytes`,
       );
+    const readLength = Math.min(
+      bounds.tableLength,
+      initial.size,
+      MAX_CRIWARE_UTF_TABLE_BYTES,
+    );
     const tableBytes = await readArtifactFileBytes(
       this.format,
       handle,
       0,
-      tableLength,
+      readLength,
       initial.size,
       signal,
     );
 
     let summary;
     try {
-      summary = summarizeCriwareAcb(tableBytes);
+      summary = summarizeCriwareAcb(tableBytes, bounds.tableLength);
     } catch (error) {
       if (error instanceof ParseFailureError)
         throw malformedArtifact(this.format, error.message);

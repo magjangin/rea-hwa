@@ -37,8 +37,13 @@ const parseSubtable = (
 };
 
 /** Summarize an ACB `@UTF` root table, its cue/waveform counts, and embedded AWB range. */
-export const summarizeCriwareAcb = (bytes: Uint8Array): CriwareAcbSummary => {
-  const root = parseCriwareUtfTable(bytes, "criware-acb");
+export const summarizeCriwareAcb = (
+  bytes: Uint8Array,
+  totalTableBytes = bytes.length,
+): CriwareAcbSummary => {
+  const root = parseCriwareUtfTable(bytes, "criware-acb", {
+    allowTruncatedData: totalTableBytes > bytes.length,
+  });
   const row = root.rows[0] ?? {};
   const assetName = typeof row.Name === "string" ? row.Name : null;
   const acbVersion = typeof row.Version === "number" ? row.Version : null;
@@ -53,7 +58,11 @@ export const summarizeCriwareAcb = (bytes: Uint8Array): CriwareAcbSummary => {
   }
 
   const awbRef =
-    isBlobRef(row.AwbFile) && row.AwbFile.length > 0 ? row.AwbFile : null;
+    isBlobRef(row.AwbFile) &&
+    row.AwbFile.length > 0 &&
+    row.AwbFile.offset + row.AwbFile.length <= totalTableBytes
+      ? row.AwbFile
+      : null;
   const streamAwbRef =
     (isBlobRef(row.StreamAwbTocWorkOld) &&
       row.StreamAwbTocWorkOld.length > 0) ||

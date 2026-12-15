@@ -127,6 +127,7 @@ import {
 import {
   swfBinaryDataMetadataSchema,
   swfMetadataSchema,
+  swfResourceMetadataSchema,
 } from "./formatMetadata/swfMetadata.js";
 import {
   mqlProgramEntryMetadataSchema,
@@ -210,6 +211,7 @@ export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
   fitImageMetadataSchema,
   swfMetadataSchema,
   swfBinaryDataMetadataSchema,
+  swfResourceMetadataSchema,
   image4EntryMetadataSchema,
   image4MetadataSchema,
   mqlProgramMetadataSchema,
@@ -594,6 +596,12 @@ const declarationsByKind: {
     "Its role is in its path and its image offset is layout; content comparison covers its bytes.",
   swf: "The carrier and normalized digests identify the stored file and its decoded representation. Content comparison covers stored bytes.",
   "swf-binary-data": declaredFields("symbol_names"),
+  "swf-resource": declaredFields(
+    "resource_kind",
+    "tag_code",
+    "character_id",
+    "name",
+  ),
   fit: "Its fields come from the FIT's own bytes, which content comparison covers.",
   mcuboot:
     "Its header and TLV facts come from the image's own bytes, which content comparison covers.",

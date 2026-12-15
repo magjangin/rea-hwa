@@ -36,5 +36,16 @@ export const swfBinaryDataMetadataSchema = z.strictObject({
   nested_swf_signature: swfSignatureSchema.nullable(),
 });
 
+export const swfResourceMetadataSchema = z.strictObject({
+  kind: z.literal("swf-resource"),
+  resource_kind: z.enum(["actionscript-2", "actionscript-3", "sound", "image"]),
+  tag_code: z.int().min(0).max(1023),
+  character_id: z.int().min(0).max(0xffff).nullable(),
+  name: z.string().nullable(),
+  normalized_tag_offset: z.int().min(8),
+  normalized_payload_offset: z.int().min(8),
+});
+
 export type SwfMetadata = z.infer<typeof swfMetadataSchema>;
 export type SwfBinaryDataMetadata = z.infer<typeof swfBinaryDataMetadataSchema>;
+export type SwfResourceMetadata = z.infer<typeof swfResourceMetadataSchema>;

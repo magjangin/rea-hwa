@@ -412,4 +412,47 @@ describe("SWF streaming decoder", () => {
     });
     expect(createSwfDecoder(100, limits(100)).ok).toBe(true);
   });
+
+  it("extracts DoAction, DoABC, DefineSound MP3, and DefineBitsJPEG2/Lossless resources", () => {
+    const doActionPayload = Buffer.from([0x00]); // ActionEnd
+    const abcBytes = Buffer.from("ABC_PAYLOAD");
+    const doAbcPayload = Buffer.concat([
+      Buffer.alloc(4),
+      Buffer.from("frame1\0", "utf8"),
+      abcBytes,
+    ]);
+    const mp3Frames = Buffer.from([0xff, 0xfb, 0x90, 0x00]);
+    const soundPayload = Buffer.concat([
+      Buffer.from([0x05, 0x00, 0x2f, 0x00, 0x00, 0x00, 0x00]), // id=5, fmt=2(MP3)
+      Buffer.from([0x00, 0x00]), // SeekSamples
+      mp3Frames,
+    ]);
+    const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const jpegPayload = Buffer.concat([Buffer.from([0x0a, 0x00]), jpegBytes]);
+
+    const bytes = swfMovie([
+      swfTag(12, doActionPayload),
+      swfTag(82, doAbcPayload),
+      swfTag(14, soundPayload),
+      swfTag(21, jpegPayload),
+    ]);
+    const parsed = decode(bytes);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.resources.map((r) => r.path)).toEqual([
+      "scripts/do_action_0000.asbin",
+      "scripts/frame1_0000.abc",
+      "sounds/5.mp3",
+      "images/10.jpg",
+    ]);
+    expect(
+      Buffer.compare(Buffer.from(parsed.value.resources[1]!.bytes), abcBytes),
+    ).toBe(0);
+    expect(
+      Buffer.compare(Buffer.from(parsed.value.resources[2]!.bytes), mp3Frames),
+    ).toBe(0);
+    expect(
+      Buffer.compare(Buffer.from(parsed.value.resources[3]!.bytes), jpegBytes),
+    ).toBe(0);
+  });
 });

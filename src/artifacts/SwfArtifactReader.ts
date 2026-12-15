@@ -18,15 +18,26 @@ const swfRegions = (
   createDecoder: (size) => createSwfDecoder(size, limits, expandedBytes),
   describe: (movie) => ({
     metadata: movie.metadata,
-    regions: movie.binaryData.map(({ metadata, bytes }) => ({
-      path: `binary-data/${String(metadata.character_id)}.${metadata.nested_swf_signature === null ? "bin" : "swf"}`,
-      byteOffset:
-        movie.metadata.signature === "FWS"
-          ? metadata.normalized_payload_offset
-          : null,
-      formatMetadata: metadata,
-      bytes,
-    })),
+    regions: [
+      ...movie.binaryData.map(({ metadata, bytes }) => ({
+        path: `binary-data/${String(metadata.character_id)}.${metadata.nested_swf_signature === null ? "bin" : "swf"}`,
+        byteOffset:
+          movie.metadata.signature === "FWS"
+            ? metadata.normalized_payload_offset
+            : null,
+        formatMetadata: metadata,
+        bytes,
+      })),
+      ...movie.resources.map(({ path, metadata, bytes }) => ({
+        path,
+        byteOffset:
+          movie.metadata.signature === "FWS"
+            ? metadata.normalized_payload_offset
+            : null,
+        formatMetadata: metadata,
+        bytes,
+      })),
+    ],
     coverage: { status: "complete", limitations: [] },
   }),
 });

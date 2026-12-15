@@ -5,6 +5,7 @@ import { nodeCodecResult } from "../kernel/nodeCodecResult.js";
 import type {
   SwfBinaryDataMetadata,
   SwfMetadata,
+  SwfResourceMetadata,
 } from "./formatMetadata/swfMetadata.js";
 import {
   createBufferedRegionDecoder,
@@ -26,8 +27,17 @@ import { swfSignature } from "./swfSignature.js";
 const HEADER_BYTES = 8;
 const BINARY_DATA_HEADER_BYTES = 6;
 const END = 0;
+const DEFINE_BITS = 6;
+const DO_ACTION = 12;
+const DEFINE_SOUND = 14;
+const DEFINE_BITS_LOSSLESS = 20;
+const DEFINE_BITS_JPEG2 = 21;
+const DEFINE_BITS_JPEG3 = 35;
+const DEFINE_BITS_LOSSLESS2 = 36;
+const DO_INIT_ACTION = 59;
 const FILE_ATTRIBUTES = 69;
 const SYMBOL_CLASS = 76;
+const DO_ABC = 82;
 const DEFINE_BINARY_DATA = 87;
 
 interface SwfBinaryData {
@@ -35,9 +45,16 @@ interface SwfBinaryData {
   readonly bytes: Uint8Array;
 }
 
+export interface SwfResource {
+  readonly path: string;
+  readonly metadata: SwfResourceMetadata;
+  readonly bytes: Uint8Array;
+}
+
 export interface SwfMovie {
   readonly metadata: SwfMetadata;
   readonly binaryData: readonly SwfBinaryData[];
+  readonly resources: readonly SwfResource[];
 }
 
 type SwfResult<T> = Result<T, RegionDecodeFailure>;
@@ -158,18 +175,67 @@ const readStage = (body: Buffer, width: number): SwfMetadata["stage_twips"] => {
   };
 };
 
+const imageExtension = (bytes: Uint8Array): string => {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) return "jpg";
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  )
+    return "png";
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  )
+    return "gif";
+  return "bin";
+};
+
 class SwfTags {
   readonly counts = new Uint32Array(1024);
   readonly binary = new Map<
     number,
     { tagOffset: number; payloadOffset: number; bytes: Buffer }
   >();
+  readonly #resources: SwfResource[] = [];
   readonly #symbols = new Map<number, string[]>();
   readonly #symbolBytes: Budget;
   actionScript3: boolean | null = null;
+  #doActionIndex = 0;
+  #doAbcIndex = 0;
 
   constructor(private readonly limits: SwfReaderLimits) {
     this.#symbolBytes = new Budget(limits.symbol_bytes);
+  }
+
+  #pushResource(
+    path: string,
+    resourceKind: SwfResourceMetadata["resource_kind"],
+    tagCode: number,
+    characterId: number | null,
+    name: string | null,
+    tagOffset: number,
+    payloadOffset: number,
+    bytes: Uint8Array,
+  ): void {
+    this.#resources.push({
+      path,
+      metadata: {
+        kind: "swf-resource",
+        resource_kind: resourceKind,
+        tag_code: tagCode,
+        character_id: characterId,
+        name,
+        normalized_tag_offset: HEADER_BYTES + tagOffset,
+        normalized_payload_offset: HEADER_BYTES + payloadOffset,
+      },
+      bytes,
+    });
   }
 
   read(
@@ -188,6 +254,140 @@ class SwfTags {
         this.actionScript3 =
           (new BinaryReader(bytes, true, "swf").u32(0) & 0x08) !== 0;
         break;
+      case DO_ACTION: {
+        const index = this.#doActionIndex++;
+        this.#pushResource(
+          `scripts/do_action_${String(index).padStart(4, "0")}.asbin`,
+          "actionscript-2",
+          code,
+          null,
+          null,
+          tagOffset,
+          payloadOffset,
+          bytes,
+        );
+        break;
+      }
+      case DO_INIT_ACTION: {
+        if (bytes.length >= 2) {
+          const spriteId = new BinaryReader(bytes, true, "swf").u16(0);
+          this.#pushResource(
+            `scripts/do_init_${String(spriteId)}.asbin`,
+            "actionscript-2",
+            code,
+            spriteId,
+            null,
+            tagOffset,
+            payloadOffset + 2,
+            bytes.subarray(2),
+          );
+        }
+        break;
+      }
+      case DO_ABC: {
+        const index = this.#doAbcIndex++;
+        if (bytes.length >= 5) {
+          const zero = bytes.indexOf(0, 4);
+          const rawName =
+            zero !== -1
+              ? decodeUtf8PreservingBomOrNull(bytes.subarray(4, zero))
+              : null;
+          const safeName =
+            rawName && rawName.length > 0
+              ? rawName.replace(/[^A-Za-z0-9_.-]/gu, "_")
+              : `abc_${String(index).padStart(4, "0")}`;
+          const abcStart = zero !== -1 ? zero + 1 : 0;
+          this.#pushResource(
+            `scripts/${safeName}_${String(index).padStart(4, "0")}.abc`,
+            "actionscript-3",
+            code,
+            null,
+            rawName,
+            tagOffset,
+            payloadOffset + abcStart,
+            bytes.subarray(abcStart),
+          );
+        }
+        break;
+      }
+      case DEFINE_SOUND: {
+        if (bytes.length >= 7) {
+          const reader = new BinaryReader(bytes, true, "swf");
+          const soundId = reader.u16(0);
+          const format = (bytes[2]! >> 4) & 0x0f;
+          const isMp3 = format === 2 && bytes.length >= 9;
+          const start = isMp3 ? 9 : 7;
+          const ext = isMp3 ? "mp3" : "snd";
+          this.#pushResource(
+            `sounds/${String(soundId)}.${ext}`,
+            "sound",
+            code,
+            soundId,
+            null,
+            tagOffset,
+            payloadOffset + start,
+            bytes.subarray(start),
+          );
+        }
+        break;
+      }
+      case DEFINE_BITS:
+      case DEFINE_BITS_JPEG2: {
+        if (bytes.length >= 2) {
+          const id = new BinaryReader(bytes, true, "swf").u16(0);
+          const data = bytes.subarray(2);
+          const ext = imageExtension(data);
+          this.#pushResource(
+            `images/${String(id)}.${ext}`,
+            "image",
+            code,
+            id,
+            null,
+            tagOffset,
+            payloadOffset + 2,
+            data,
+          );
+        }
+        break;
+      }
+      case DEFINE_BITS_JPEG3: {
+        if (bytes.length >= 6) {
+          const reader = new BinaryReader(bytes, true, "swf");
+          const id = reader.u16(0);
+          const alphaOffset = reader.u32(2);
+          const end = Math.min(bytes.length, 6 + alphaOffset);
+          const data = bytes.subarray(6, end);
+          const ext = imageExtension(data);
+          this.#pushResource(
+            `images/${String(id)}.${ext}`,
+            "image",
+            code,
+            id,
+            null,
+            tagOffset,
+            payloadOffset + 6,
+            data,
+          );
+        }
+        break;
+      }
+      case DEFINE_BITS_LOSSLESS:
+      case DEFINE_BITS_LOSSLESS2: {
+        if (bytes.length >= 7) {
+          const id = new BinaryReader(bytes, true, "swf").u16(0);
+          this.#pushResource(
+            `images/${String(id)}.lossless.bin`,
+            "image",
+            code,
+            id,
+            null,
+            tagOffset,
+            payloadOffset + 2,
+            bytes.subarray(2),
+          );
+        }
+        break;
+      }
       case DEFINE_BINARY_DATA: {
         if (bytes.length < BINARY_DATA_HEADER_BYTES)
           return malformed("SWF DefineBinaryData has an incomplete header.");
@@ -245,6 +445,10 @@ class SwfTags {
     return offset === bytes.length
       ? ok(undefined)
       : malformed("SWF SymbolClass has bytes after its declared symbols.");
+  }
+
+  resources(): readonly SwfResource[] {
+    return this.#resources;
   }
 
   binaryData(): SwfBinaryData[] {
@@ -374,5 +578,6 @@ const parseMovie = (
       ),
     },
     binaryData: tags.value.binaryData(),
+    resources: tags.value.resources(),
   });
 };

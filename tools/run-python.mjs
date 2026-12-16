@@ -14,6 +14,9 @@ const CANDIDATES =
 
 export function runPython(scriptName, label, args = process.argv.slice(2)) {
   const script = join(here, scriptName);
+  const envTimeout = Number(process.env.REA_TOOL_TIMEOUT_SEC || "0");
+  const timeoutMs =
+    Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout * 1000 : 0;
 
   const attempt = (index) => {
     const [cmd, ...prefix] = CANDIDATES[index];
@@ -21,7 +24,19 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
       stdio: "inherit",
       env: process.env,
     });
+    let timedOut = false;
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            console.error(
+              `[${label}] ${scriptName} exceeded timeout (${envTimeout}s); terminating`,
+            );
+            child.kill();
+          }, timeoutMs)
+        : null;
     child.on("error", (err) => {
+      if (timer) clearTimeout(timer);
       if (err.code === "ENOENT" && index + 1 < CANDIDATES.length) {
         attempt(index + 1);
         return;
@@ -31,6 +46,10 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
       process.exit(1);
     });
     child.on("close", (code, signal) => {
+      if (timer) clearTimeout(timer);
+      if (timedOut) {
+        process.exit(124);
+      }
       if (code === null) {
         // Killed by a signal: never report that as success.
         console.error(`[${label}] ${scriptName} was terminated by ${signal}`);

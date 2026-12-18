@@ -5,7 +5,6 @@ import { decodeStrictUtf8 } from "./strictUtf8.js";
 /** GameMaker data.win IFF container magic (`"FORM"`) + first chunk `"GEN8"`. */
 export const GAMEMAKER_FORM_MAGIC = 0x464f524d;
 export const GAMEMAKER_GEN8_MAGIC = 0x47454e38;
-export const GAMEMAKER_HEADER_BYTES = 16;
 
 export const hasGamemakerDataHeader = (bytes: Uint8Array): boolean =>
   bytes.length >= 12 &&

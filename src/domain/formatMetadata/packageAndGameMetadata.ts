@@ -744,9 +744,6 @@ export const unrealPakEntryMetadataSchema = z.strictObject({
   compression_method: uint32,
   encrypted: z.boolean(),
 });
-export type UnrealPakEntryMetadata = z.infer<
-  typeof unrealPakEntryMetadataSchema
->;
 
 /** Parsed CriWare AFS2 (.awb) header facts without HCA/ADX decoding. */
 export const criwareAwbMetadataSchema = z.strictObject({
@@ -772,9 +769,6 @@ export const criwareAwbEntryMetadataSchema = z.strictObject({
   channels: uint8.nullable(),
   cipher_type: uint16.nullable(),
 });
-export type CriwareAwbEntryMetadata = z.infer<
-  typeof criwareAwbEntryMetadataSchema
->;
 
 /** Parsed GameMaker data.win (FORM/GEN8) IFF chunk container metadata. */
 export const gamemakerDataMetadataSchema = z.strictObject({
@@ -796,9 +790,6 @@ export const gamemakerDataEntryMetadataSchema = z.strictObject({
   chunk_id: z.string().length(4),
   declared_offset: offset,
 });
-export type GamemakerDataEntryMetadata = z.infer<
-  typeof gamemakerDataEntryMetadataSchema
->;
 
 /** Parsed CriWare ACB (@UTF) metadata including cue/waveform counts and embedded AWB status. */
 export const criwareAcbMetadataSchema = z.strictObject({
@@ -819,9 +810,6 @@ export const criwareAcbEntryMetadataSchema = z.strictObject({
   role: z.literal("memory-awb"),
   declared_offset: offset,
 });
-export type CriwareAcbEntryMetadata = z.infer<
-  typeof criwareAcbEntryMetadataSchema
->;
 
 /** Parsed CriWare CPK container metadata without CRILAYLA decompression or @UTF decryption. */
 export const criwareCpkMetadataSchema = z.strictObject({
@@ -841,9 +829,6 @@ export const criwareCpkEntryMetadataSchema = z.strictObject({
   declared_offset: offset,
   extract_size: offset,
 });
-export type CriwareCpkEntryMetadata = z.infer<
-  typeof criwareCpkEntryMetadataSchema
->;
 
 /** Parsed CriWare Sofdec2 USM (CRID) movie container metadata. */
 export const criwareUsmMetadataSchema = z.strictObject({
@@ -870,9 +855,6 @@ export const criwareUsmEntryMetadataSchema = z.strictObject({
   channel_number: uint16,
   declared_offset: offset,
 });
-export type CriwareUsmEntryMetadata = z.infer<
-  typeof criwareUsmEntryMetadataSchema
->;
 
 const audioChunk = z.strictObject({
   /** Four characters of the chunk FourCC as stored. */
@@ -908,7 +890,6 @@ export const fmodFsb5EntryMetadataSchema = z.strictObject({
   loop_end: uint32.nullable(),
   data_offset: offset,
 });
-export type FmodFsb5EntryMetadata = z.infer<typeof fmodFsb5EntryMetadataSchema>;
 
 /** FMOD Studio bank (RIFF `FEV `) chunk table and embedded FSB5 status. */
 export const fmodBankMetadataSchema = z.strictObject({
@@ -930,7 +911,6 @@ export const fmodBankEntryMetadataSchema = z.strictObject({
   fsb_offset: offset.nullable(),
   encrypted: z.boolean(),
 });
-export type FmodBankEntryMetadata = z.infer<typeof fmodBankEntryMetadataSchema>;
 
 /** Audiokinetic Wwise RIFF/RIFX `.wem` stream with its declared fmt fields. */
 export const wwiseWemMetadataSchema = z.strictObject({
@@ -953,7 +933,6 @@ export const wwiseWemEntryMetadataSchema = z.strictObject({
   index: uint32,
   chunk_id: z.string(),
 });
-export type WwiseWemEntryMetadata = z.infer<typeof wwiseWemEntryMetadataSchema>;
 
 /** Audiokinetic Wwise SoundBank (`BKHD` sections) with its media index. */
 export const wwiseBnkMetadataSchema = z.strictObject({
@@ -975,7 +954,6 @@ export const wwiseBnkEntryMetadataSchema = z.strictObject({
   /** Offset of the media from the start of the `DATA` payload. */
   data_offset: offset,
 });
-export type WwiseBnkEntryMetadata = z.infer<typeof wwiseBnkEntryMetadataSchema>;
 
 /** Audiokinetic Wwise file package (`AKPK`) lookup tables. */
 export const wwisePckMetadataSchema = z.strictObject({
@@ -1001,4 +979,3 @@ export const wwisePckEntryMetadataSchema = z.strictObject({
   block_size: uint32,
   start_block: uint32,
 });
-export type WwisePckEntryMetadata = z.infer<typeof wwisePckEntryMetadataSchema>;

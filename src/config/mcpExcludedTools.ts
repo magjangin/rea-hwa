@@ -14,8 +14,6 @@ export const mcpExcludedToolsSchema = z.string().transform((value) => [
   ),
 ]);
 
-export type McpExcludedTools = z.infer<typeof mcpExcludedToolsSchema>;
-
 /** Parse the excluded tool list without loading the server. */
 export const parseMcpExcludedTools = optionalSettingParser(
   "REA_MCP_EXCLUDE_TOOLS",

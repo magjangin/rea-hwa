@@ -1,3 +1,37 @@
+> [!IMPORTANT]
+> **This is not the original repository.** It is an unofficial, independent fork of
+> [morluto/rea](https://github.com/morluto/rea) maintained by [@magjangin](https://github.com/magjangin).
+> The upstream project is [morluto/rea](https://github.com/morluto/rea) (MIT, official site [rea.tools](https://rea.tools/), npm package [`rea-agents`](https://www.npmjs.com/package/rea-agents)).
+> It is not affiliated with or endorsed by the upstream authors. Please report upstream issues in the [upstream repository](https://github.com/morluto/rea).
+>
+> This fork adds PE slicing and IL2CPP tools for game reverse engineering and large binaries. Tool usage is in [tools/README.md](../../tools/README.md).
+> Agent routing for large PE files and `GameAssembly.dll` is configured in `AGENTS.md` and described in [tools/README.md](../../tools/README.md).
+> The rest of this page translates the upstream [morluto/rea](https://github.com/morluto/rea) documentation, under the same MIT license ([LICENSE](../../LICENSE)).
+
+## Fork tools in `rea-hwa`
+
+This section is kept in English in every translation. The PE slicing tool builds a small DLL that holds only the requested methods:
+
+```bash
+node tools/pe-slice.mjs --dll GameAssembly.dll --script-json script.json --class TargetClass --out slices/TargetClass.dll
+node tools/pe-slice.mjs --dll GameAssembly.dll --script-json script.json --method "TargetClass::TargetMethod" --out slices/TargetMethod.dll
+```
+
+The IL2CPP disassembly tool annotates ARM64 and x64 game binaries with names from `dump.cs` and `script.json`:
+
+```bash
+node tools/il2cpp-asm.mjs --binary libil2cpp.so --dump dump.cs --script-json script.json --class PlayerController --out logs/PlayerController.asm
+node tools/il2cpp-asm.mjs --check-encryption Payload/Game.app/Frameworks/UnityFramework.framework/UnityFramework
+```
+
+The IL2CPP search tool finds callers, field accesses and changed methods across a whole game:
+
+```bash
+node tools/il2cpp-scan.mjs callers --binary GameAssembly.dll --dump dump.cs --script-json script.json --method "ScoreManager::AddScore"
+node tools/il2cpp-scan.mjs fields --binary GameAssembly.dll --dump dump.cs --class ScoreManager --field score
+node tools/il2cpp-scan.mjs diff --old-binary old/GameAssembly.dll --old-dump old/dump.cs --new-binary new/GameAssembly.dll --new-dump new/dump.cs --out diff.txt
+```
+
 <div align="center">
 
 <img src="../assets/rea-logo.png" alt="Logotipo de REA: Ingeniería inversa de cualquier cosa" width="200">

@@ -20,7 +20,7 @@
 
 <a href="https://rea.tools/ko/get-started/"><img alt="시작하기" src="https://img.shields.io/badge/Get%20started-4493F8?style=for-the-badge" height="40"></a> <a href="https://discord.gg/GkcryMnJDM"><img alt="Discord에서 함께해요" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a> <a href="https://x.com/intent/follow?screen_name=reatools"><img alt="X에서 REA 팔로우하기" src="https://img.shields.io/badge/Follow%20us%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white" height="40"></a>
 
-[시작하기](#시작하기) · [⚡ rea-hwa 특화 확장 기능](#-rea-hwa-특화-확장-기능) · [사례](#사례) · [REA의 작동 방식](#rea의-작동-방식) · [분석할 수 있는 대상](#분석할-수-있는-대상) · [RL 환경 만들기](#build-rl-environments) · [자주 묻는 질문](#자주-묻는-질문) · [문서](#문서)
+[시작하기](#시작하기) · [⚡ rea-hwa 특화 확장 기능](#-rea-hwa-특화-확장-기능) · [사례](#사례) · [REA의 작동 방식](#rea의-작동-방식) · [분석할 수 있는 대상](#분석할-수-있는-대상) · [질문](#질문) · [문서](#문서)
 
 <code>npx rea-agents setup</code> <sub>(원작 패키지 — 이 포크가 아닙니다)</sub>
 
@@ -39,7 +39,7 @@
 > 4. **Ghidra 시드 전용 임포트 모드 (`REA_GHIDRA_ANALYSIS_MODE=seed-only`)**: `REA_GHIDRA_SEED_FILE`과 함께 설정하면 전체 자동 분석(`-noanalysis`)을 건너뛰고 지정한 시드 주소만 빠르게 분석합니다.
 > 5. **MCP 도구 개별 제외 (`REA_MCP_EXCLUDE_TOOLS`) & Windows 콘솔 숨김**: 쉼표로 구분한 도구 이름을 MCP 광고에서 제외해 토큰을 절약할 수 있으며, Windows에서 하위 프로세스 실행 시 콘솔 창 깜빡임을 방지합니다.
 >
-> _공식 메인라인 REA 릴리스를 찾으신다면 공식 저장소 [morluto/rea](https://github.com/morluto/rea) 또는 [rea.tools](https://rea.tools/)를 방문해 주세요._
+> _공식 메인라인 REA 릴리스를 찾으신다면 공식 저장소 [morluto/rea](https://github.com/morluto/rea)를 방문해 주세요. 슬라이싱 도구 사용법은 [tools/README.md](../../tools/README.md), 라이선스 원문은 [LICENSE](../../LICENSE)에 있습니다._
 
 > [!IMPORTANT]
 > **공식 배포처 안내:**

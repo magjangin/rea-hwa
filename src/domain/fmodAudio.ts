@@ -56,10 +56,6 @@ const FSB5_CODECS = [
   "opus",
 ] as const;
 export type FmodFsb5Codec = (typeof FSB5_CODECS)[number] | "unknown";
-export const FMOD_FSB5_CODECS: readonly FmodFsb5Codec[] = [
-  ...FSB5_CODECS,
-  "unknown",
-];
 
 export const fmodFsb5CodecName = (id: number): FmodFsb5Codec =>
   FSB5_CODECS[id] ?? "unknown";

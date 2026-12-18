@@ -1,3 +1,13 @@
+> [!IMPORTANT]
+> **This is not the original repository.** It is an unofficial, independent fork of
+> [morluto/rea](https://github.com/morluto/rea) maintained by [@magjangin](https://github.com/magjangin).
+> The upstream project is [morluto/rea](https://github.com/morluto/rea) (MIT, official site [rea.tools](https://rea.tools/), npm package [`rea-agents`](https://www.npmjs.com/package/rea-agents)).
+> It is not affiliated with or endorsed by the upstream authors. Please report upstream issues in the [upstream repository](https://github.com/morluto/rea).
+>
+> This fork adds PE slicing and IL2CPP tools for game reverse engineering and large binaries. Tool usage is in [tools/README.md](../../tools/README.md).
+> Agent routing for large PE files and `GameAssembly.dll` is configured in `AGENTS.md` and described in [tools/README.md](../../tools/README.md).
+> The rest of this page translates the upstream [morluto/rea](https://github.com/morluto/rea) documentation, under the same MIT license ([LICENSE](../../LICENSE)).
+
 <div align="center" dir="rtl">
 
 <img src="../assets/rea-logo.png" alt="لوگوی REA: مهندسی معکوس هر چیزی" width="200">

@@ -337,6 +337,12 @@ def parse_rva(text):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description="큰 x64 PE에서 함수 주변 페이지만 담은 조각 PE를 만듭니다 (REA 타임아웃 회피).")
     ap.add_argument("--version", action="store_true", help="버전과 capstone 설치 여부 출력")
     ap.add_argument("--dll", help="원본 PE (예: GameAssembly.dll)")

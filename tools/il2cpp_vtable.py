@@ -635,11 +635,12 @@ def cmd_slots(args):
 # ───────────────────────── CLI ─────────────────────────
 
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
 
     ap = argparse.ArgumentParser(
         prog="il2cpp_vtable",

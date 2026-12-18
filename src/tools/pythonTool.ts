@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
 
@@ -42,18 +43,22 @@ function attempt(
     const [cmd, ...prefix] = command;
     let stdout = "";
     let stderr = "";
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
     const proc = spawn(cmd as string, [...prefix, ...args], {
       env: process.env,
       windowsHide: true,
     });
     proc.stdout?.on("data", (d: Buffer) => {
-      stdout += d.toString("utf8");
+      stdout += stdoutDecoder.write(d);
     });
     proc.stderr?.on("data", (d: Buffer) => {
-      stderr += d.toString("utf8");
+      stderr += stderrDecoder.write(d);
     });
     proc.on("error", (error: NodeJS.ErrnoException) => done({ error }));
     proc.on("close", (code, signal) => {
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
       // A signal-killed child has no exit code; never report it as success.
       done({
         result: {

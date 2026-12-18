@@ -309,6 +309,12 @@ def disasm_x64(code, rva, start, end, sym):
 # ───────────────────────── main ─────────────────────────
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description="IL2CPP 메서드를 이름 주석이 달린 어셈블리로 출력 (ARM64 · x64, ELF · Mach-O · PE)")
     ap.add_argument("--version", action="store_true", help="버전과 capstone 설치 여부 출력")
     ap.add_argument("--check-encryption", metavar="MACHO", help="Mach-O의 FairPlay 암호화 여부(cryptid) 확인")

@@ -775,6 +775,12 @@ def cmd_diff(a):
 # ───────────────────────── main ─────────────────────────
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description="IL2CPP 코드 검색: 호출자 · 필드 접근 · 버전 비교 (ARM64 · x64, ELF · Mach-O · PE)")
     ap.add_argument("--version", action="store_true", help="버전과 capstone 설치 여부 출력")
     sub = ap.add_subparsers(dest="command")

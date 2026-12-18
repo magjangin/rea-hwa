@@ -23,6 +23,7 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
     const child = spawn(cmd, [...prefix, script, ...args], {
       stdio: "inherit",
       env: process.env,
+      windowsHide: true,
     });
     let timedOut = false;
     const timer =

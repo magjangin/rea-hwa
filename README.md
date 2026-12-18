@@ -16,6 +16,8 @@
 - **PE 슬라이싱 도구를 추가했습니다:** `tools/pe_slice.py`, `tools/pe-slice.mjs`. Unity `GameAssembly.dll`처럼 10MB가 넘는 PE에서 필요한 함수만 담은 1MB 미만 슬라이스 DLL을 만들어, Ghidra 분석 타임아웃과 메모리 부족을 피합니다.
 - **IL2CPP 어셈블리 도구를 추가했습니다:** `tools/il2cpp_asm.py`, `tools/il2cpp-asm.mjs`. Android `libil2cpp.so`, iOS `UnityFramework` 같은 ARM64/x64 바이너리를 `dump.cs`, `script.json` 주석이 달린 어셈블리로 바로 뽑습니다.
 - **IL2CPP 코드 검색 도구를 추가했습니다:** `tools/il2cpp_scan.py`, `tools/il2cpp-scan.mjs`. Ghidra 없이 게임 코드 전체에서 메서드를 부르는 곳(`callers`), 필드를 읽고 쓰는 곳(`fields`), 두 게임 버전 사이에 바뀐 메서드(`diff`)를 찾습니다.
+- **추가 분석·배치 도구를 포함했습니다:** `il2cpp_vtable`(상속·오버라이드·vtable 슬롯), `il2cpp_meta`(`global-metadata.dat` 진단·문자열·심볼 검색), `aob_scan`(x64/ARM64 AOB 생성·스캔·버전 간 검증), `native_scan`(비-Unity 문자열 Xref·IAT·RTTI/vtable), `tool_batch`(도구 병렬 실행 및 작업별 타임아웃).
+- **게임 아카이브·오디오/비디오·SWF 리더를 추가했습니다:** CriWare(`CPK`, `ACB`, `AWB`, `USM`), FMOD(`FSB5`, Studio bank), Wwise(`wem`, `bnk`, `pck`), SWF 리소스(ActionScript 2/3, 사운드, 이미지) 추출을 지원합니다.
 - **에이전트 라우팅 지침을 `AGENTS.md`에 넣었습니다:** 큰 PE나 `GameAssembly.dll`은 `open_binary` 전에 슬라이싱부터 하도록 안내합니다.
 - **Ghidra 시드 전용 임포트 모드(`REA_GHIDRA_ANALYSIS_MODE=seed-only`):** `REA_GHIDRA_SEED_FILE`과 함께 설정하면 전체 자동 분석(`-noanalysis`)을 건너뛰고 지정한 시드 주소만 빠르게 분석합니다.
 - **MCP 도구 개별 제외(`REA_MCP_EXCLUDE_TOOLS`):** 쉼표로 구분한 도구 이름을 지정해 에이전트 컨텍스트 토큰을 절약할 수 있습니다.
@@ -136,7 +138,18 @@ Answers three questions across the whole binary without a disassembler session, 
 
 - **Seed-Only Import (`REA_GHIDRA_ANALYSIS_MODE=seed-only`)**: When paired with `REA_GHIDRA_SEED_FILE`, Ghidra skips whole-program auto-analysis (`-noanalysis`) and disassembles only seeded addresses and loader symbols. Mutually exclusive with `REA_GHIDRA_DISABLED_ANALYZERS`, `REA_GHIDRA_CHECKPOINT_DIR`, and `REA_GHIDRA_PROJECT_PATH`.
 - **Per-Tool MCP Exclusion (`REA_MCP_EXCLUDE_TOOLS`)**: Comma-separated tool names to omit from MCP tool advertisement and instructions, reducing agent context token usage.
-- **Windows Console Suppression**: Child process spawns set `windowsHide: true` to avoid console window flashes on Windows.
+- **Windows Console Suppression**: Child process spawns set `windowsHide: true` / `CREATE_NO_WINDOW` to avoid console window flashes on Windows.
+
+### 6. Additional CLI Tools & Game Format Readers
+
+- **Standalone Analysis & Batch Tools (`tools/`)**:
+  - `il2cpp_vtable.py` (`il2cpp-vtable.mjs`): Inheritance trees, interface implementations, override chains, and inherited vtable slots from `dump.cs`.
+  - `il2cpp_meta.py` (`il2cpp-meta.mjs`): `global-metadata.dat` header/entropy/obfuscation probe, string literal and symbol search.
+  - `aob_scan.py` (`aob-scan.mjs`): Wildcarded AOB pattern generation, scanning, and cross-version verification (PE/ELF/Mach-O, x64/ARM64).
+  - `native_scan.py` (`native-scan.mjs`): Non-Unity native binary string xrefs, PE Import Table/IAT call sites, and MSVC x64 RTTI/vtable recovery.
+  - `tool_batch.py` (`tool-batch.mjs`): Parallel runner for the `tools/` Python scripts with per-job timeouts.
+- **Game Container, Audio & SWF Readers**:
+  - CriWare (`CPK`, `ACB`, `AWB`, `USM`), FMOD (`FSB5`, Studio bank), Wwise (`wem`, `bnk`, `pck`), and SWF ActionScript/sound/image extraction.
 
 ---
 

@@ -25,6 +25,7 @@ tool_batch — tools/ 파이썬 분석 도구들을 병렬로 실행하되 작�
 import argparse
 import concurrent.futures
 import json
+import math
 import os
 import shlex
 import subprocess
@@ -88,8 +89,8 @@ def parse_jobs(args):
             tname, tpath = resolve_tool_path(item["tool"])
             targs = [str(a) for a in item.get("args", [])]
             timeout = float(item.get("timeout", args.timeout))
-            if timeout <= 0:
-                die(f"작업 #{i}의 timeout은 0보다 커야 합니다: {timeout}")
+            if not math.isfinite(timeout) or timeout <= 0:
+                die(f"작업 #{i}의 timeout은 0보다 큰 유한수여야 합니다: {timeout}")
             jobs.append({
                 "id": str(item.get("id", f"job-{len(jobs) + 1}")),
                 "tool": tname,
@@ -136,6 +137,7 @@ def run_one_job(job):
         text=True,
         encoding="utf-8",
         errors="replace",
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
     try:
         stdout, stderr = proc.communicate(timeout=job["timeout"])
@@ -173,11 +175,12 @@ def run_one_job(job):
 
 
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
 
     ap = argparse.ArgumentParser(
         prog="tool_batch",
@@ -202,8 +205,8 @@ def main():
     ap.add_argument("--out", help="결과 저장 파일 경로 (생략 시 stdout)")
 
     args = ap.parse_args()
-    if args.timeout <= 0:
-        die("--timeout은 0보다 커야 합니다.")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        die("--timeout은 0보다 큰 유한수여야 합니다.")
     if args.workers <= 0:
         die("--workers는 1 이상이어야 합니다.")
 

@@ -20,7 +20,7 @@
 
 <a href="https://rea.tools/ko/get-started/"><img alt="시작하기" src="https://img.shields.io/badge/Get%20started-4493F8?style=for-the-badge" height="40"></a> <a href="https://discord.gg/GkcryMnJDM"><img alt="Discord에서 함께해요" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a> <a href="https://x.com/intent/follow?screen_name=reatools"><img alt="X에서 REA 팔로우하기" src="https://img.shields.io/badge/Follow%20us%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white" height="40"></a>
 
-[시작하기](#시작하기) · [⚡ rea-hwa 특화 확장 기능](#-rea-hwa-특화-확장-기능) · [사례](#사례) · [REA의 작동 방식](#rea의-작동-방식) · [분석할 수 있는 대상](#분석할-수-있는-대상) · [RL 환경 만들기](#build-rl-environments) · [자주 묻는 질문](#자주-묻는-질문) · [문서](#문서)
+[시작하기](#시작하기) · [⚡ rea-hwa 특화 확장 기능](#-rea-hwa-특화-확장-기능) · [사례](#사례) · [REA의 작동 방식](#rea의-작동-방식) · [분석할 수 있는 대상](#분석할-수-있는-대상) · [질문](#질문) · [문서](#문서)
 
 <code>npx rea-agents setup</code> <sub>(원작 패키지 — 이 포크가 아닙니다)</sub>
 

@@ -55,7 +55,7 @@ explain how a feature works, show the evidence, and build a version for your pro
 
 <a href="https://rea.tools/get-started/"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-4493F8?style=for-the-badge" height="40"></a> <a href="https://discord.gg/GkcryMnJDM"><img alt="Join us on Discord" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a> <a href="https://x.com/intent/follow?screen_name=reatools"><img alt="Follow REA on X" src="https://img.shields.io/badge/Follow%20us%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white" height="40"></a>
 
-[Get started](#get-started) · [⚡ rea-hwa Enhancements](#-specialized-enhancements-in-rea-hwa) · [Showcases](#showcases) · [How REA works](#how-rea-works) · [What you can analyze](#what-you-can-analyze) · [Build RL environments](#build-rl-environments) · [FAQ](#faq) · [Documentation](#documentation)
+[Get started](#get-started) · [⚡ rea-hwa Enhancements](#-specialized-enhancements-in-rea-hwa) · [Showcases](#showcases) · [How REA works](#how-rea-works) · [What you can analyze](#what-you-can-analyze) · [Questions](#questions) · [Documentation](#documentation)
 
 <code>npx rea-agents setup</code> <sub>(upstream package — installs the original REA, not this fork)</sub>
 

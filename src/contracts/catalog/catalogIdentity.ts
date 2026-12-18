@@ -123,7 +123,12 @@ const canonicalJson = (value: unknown): string => {
   return encoded;
 };
 
-/** Hash a generated catalog projection using its strict canonical JSON representation. */
+/**
+ * Hash a generated catalog projection using its strict canonical JSON representation.
+ *
+ * @public The product catalog script loads the compiled module by path, which
+ * static analysis cannot follow.
+ */
 export const digestCatalogProjection = (value: unknown): string =>
   sha256Hex(canonicalJson(value));
 

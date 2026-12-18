@@ -1347,7 +1347,7 @@ it.each([
     "scripts/lib/release-proposal.mjs",
     "scripts/lib/release-proposal.d.mts",
     "scripts/lib/release-pull-request.mjs",
-    "patches/release-please+17.11.2.patch",
+    "patches/release-please+17.12.0.patch",
     "tests/boundary/filesystem/releaseProposal.test.ts",
   ),
   ["website/src/index.ts", { code: false, website: true, package: false }],

@@ -1,6 +1,6 @@
 --- a/build/src/github-api.js
 +++ b/build/src/github-api.js
-@@ -605,19 +605,47 @@
+@@ -610,19 +610,47 @@
       * @returns {string} HTML URL of the new file
       */
      async createFileOnNewBranch(filename, contents, newBranchName, baseBranchName) {
@@ -276,8 +276,8 @@
                  break;
              }
              commits.push({
-@@ -303,16 +326,18 @@
-                 pullRequest: commit.pullRequest,
+@@ -304,16 +327,18 @@
+                 author: commit.author,
              });
          }
 +        if (releaseCommitsFound < expectedShas && !historyBoundaryFound) {

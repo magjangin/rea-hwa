@@ -63,9 +63,7 @@ describe("parseCriwareUtfTable", () => {
   });
 
   it("reads double columns as IEEE-754 double precision", () => {
-    const table = parseCriwareUtfTable(
-      utfTable(0x9, f64(0.1), [f64(123.456)]),
-    );
+    const table = parseCriwareUtfTable(utfTable(0x9, f64(0.1), [f64(123.456)]));
 
     expect(table.rows).toStrictEqual([{ c: 0.1, r: 123.456 }]);
   });

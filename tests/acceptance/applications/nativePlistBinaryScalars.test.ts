@@ -43,13 +43,14 @@ const makeBinaryPlist = () => {
   patchReal(bytes, 1.5, -0);
   patchReal(bytes, 0.25, 0);
 
-  const wideReal = Buffer.alloc(9);
-  wideReal[0] = 0x23;
-  wideReal.writeDoubleBE(9007199254740992, 1);
-  const wideOffset = bytes.indexOf(wideReal);
+  // plist writes integers above 2^32 as int64 records, as CoreFoundation does,
+  // so widen that one record past double precision.
+  const wideInteger = Buffer.alloc(9);
+  wideInteger[0] = 0x13;
+  wideInteger.writeBigInt64BE(9007199254740992n, 1);
+  const wideOffset = bytes.indexOf(wideInteger);
   expect(wideOffset).toBeGreaterThanOrEqual(0);
-  expect(bytes.indexOf(wideReal, wideOffset + wideReal.length)).toBe(-1);
-  bytes[wideOffset] = 0x13;
+  expect(bytes.indexOf(wideInteger, wideOffset + wideInteger.length)).toBe(-1);
   bytes.writeBigInt64BE(9007199254740993n, wideOffset + 1);
 
   const trailer = bytes.length - 32;

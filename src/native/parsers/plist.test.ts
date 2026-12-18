@@ -210,13 +210,12 @@ const binaryPlistWithNegativeZero = (): Buffer => {
   if (offset < 0) throw new Error("binary plist fixture lost its real");
   bytes.fill(0, offset + 1, offset + 9);
   bytes[offset + 1] = 0x80;
-  const largeReal = Buffer.alloc(9);
-  largeReal[0] = 0x23;
-  largeReal.writeDoubleBE(9007199254740992, 1);
-  const largeOffset = bytes.indexOf(largeReal);
-  if (largeOffset < 0) throw new Error("binary plist fixture lost its integer");
-  bytes[largeOffset] = 0x13;
-  bytes.writeBigInt64BE(9007199254740992n, largeOffset + 1);
+  // plist writes integers above 2^32 as int64 records, as CoreFoundation does.
+  const largeInteger = Buffer.alloc(9);
+  largeInteger[0] = 0x13;
+  largeInteger.writeBigInt64BE(9007199254740992n, 1);
+  if (bytes.indexOf(largeInteger) < 0)
+    throw new Error("binary plist fixture lost its integer");
   return bytes;
 };
 

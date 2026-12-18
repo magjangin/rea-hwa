@@ -27,11 +27,11 @@ const issue = z.strictObject({
   namespaceMembers: z.array(finding).optional(),
   duplicates: z.array(z.array(finding)).optional(),
 });
-// Knip's JSON reporter lists findings silenced by its suppressions apart from
-// the issues; both arrays use the same record shape.
+// Knip 6.55's JSON reporter lists findings silenced by its suppressions apart
+// from the issues, in the same record shape; earlier reporters omit the array.
 const reportSchema = z.strictObject({
   issues: z.array(issue),
-  suppressed: z.array(issue),
+  suppressed: z.array(issue).optional(),
 });
 
 /** Admit the installed Knip JSON reporter's candidate records. */

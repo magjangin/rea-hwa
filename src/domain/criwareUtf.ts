@@ -30,6 +30,9 @@ export interface CriwareUtfTable {
   readonly rows: readonly Readonly<Record<string, CriwareUtfValue>>[];
 }
 
+// Column types 0x8 and 0x9 are big-endian IEEE-754 float and double (FFmpeg
+// aaxdec `COLUMN_TYPE_FLOAT`/`COLUMN_TYPE_DOUBLE`); returning their raw bits
+// as integers misreported every fractional ACB/USM value.
 const UTF_TYPE_MASK = 0x0f;
 const UTF_STORAGE_MASK = 0xf0;
 const UTF_STORAGE_ZERO = 0x00;
@@ -110,8 +113,9 @@ const readUtfField = (
     case 7:
       return reader.i64(at);
     case 8:
+      return reader.f32(at);
     case 9:
-      return reader.u32(at);
+      return reader.f64(at);
     case 10: {
       const strOff = reader.u32(at);
       return readCStringAt(bytes, stringsStart, strOff, format);

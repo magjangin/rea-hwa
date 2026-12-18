@@ -94,15 +94,15 @@ cliTest.for(scenarios)(
               ),
           );
     if (scenario === "binary") {
-      // The builder emits an unsafe JS number as a real. Replace that one
-      // 8-byte scalar with an exact signed integer of the same byte width.
+      // The builder writes integers above 2^32 as int64 records, as
+      // CoreFoundation does. Replace that one record's value with an exact
+      // integer beyond double precision.
       const marker = Buffer.alloc(9);
-      marker[0] = 0x23;
-      marker.writeDoubleBE(9007199254740992, 1);
+      marker[0] = 0x13;
+      marker.writeBigInt64BE(9007199254740992n, 1);
       const offset = bytes.indexOf(marker);
       expect(offset).toBeGreaterThan(0);
       expect(bytes.indexOf(marker, offset + marker.length)).toBe(-1);
-      bytes[offset] = 0x13;
       bytes.writeBigInt64BE(9007199254740993n, offset + 1);
     }
     if (scenario === "segmented keys")

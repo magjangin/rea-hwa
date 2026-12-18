@@ -27,7 +27,12 @@ const issue = z.strictObject({
   namespaceMembers: z.array(finding).optional(),
   duplicates: z.array(z.array(finding)).optional(),
 });
-const reportSchema = z.strictObject({ issues: z.array(issue) });
+// Knip's JSON reporter lists findings silenced by its suppressions apart from
+// the issues; both arrays use the same record shape.
+const reportSchema = z.strictObject({
+  issues: z.array(issue),
+  suppressed: z.array(issue),
+});
 
 /** Admit the installed Knip JSON reporter's candidate records. */
 export const parseProductionReachabilityReport = (text) =>

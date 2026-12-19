@@ -39,7 +39,8 @@ and session semantics across adapters. Pin toolchain in [.nvmrc](.nvmrc) and
    `docs/verification/managed-conformance-*.json`, and `skills/` are ignored
    outputs—edit source contracts and `.agents/skills/reverse-engineer-anything/`,
    then regenerate. Never commit binaries, provider docs, credentials, `dist/`,
-   `node_modules/`, or local plans.
+   `node_modules/`, or local plans. Add no prose source comments
+   ([rule](docs/development/agent-guidelines.md#source-comments)).
 
 ## Key Commands
 

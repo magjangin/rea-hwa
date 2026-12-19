@@ -105,7 +105,10 @@ The same string requirement applies to `createdBy.gradle.version`,
 `available-at.url`, `org.gradle.category` and `org.gradle.usage`. Other
 variant attributes are not interpreted.
 A variant whose category is `platform` or `enforced-platform`
-marks its constraints `platform: true`. `available-at` is not fetched. URL
+marks its constraints `platform: true`. When a dependency declares its own
+`org.gradle.category`, its row preserves that value as `requested_category`.
+For example, a library variant can request a BOM with category `platform`.
+`available-at` is not fetched. URL
 userinfo credentials in `available_at.url` are removed and
 `url_credentials_redacted` is `true`; when the credential span cannot be
 located, `url` is `null`.
@@ -128,6 +131,24 @@ each dependency's scope, type, classifier, and optional, plus missing
 coordinates that a parent would normally supply and other missing coordinates. These are explicit
 unknowns, not guesses.
 
+### Locating an unresolved Gradle version
+
+For an `unresolved` entry with `owner: "variant"`, `index` counts rows from
+zero across all variants, including rows with fully specified versions.
+Walk `gradle.variants` in order. For each variant, take the next
+`dependency_count` rows from `dependencies`, then the next `constraint_count`
+rows from `dependency_management`.
+
+For example, suppose `api` declares one dependency and one constraint, and
+`runtime` declares one dependency. A missing version at index 2 belongs to
+the second dependency.
+
+| `index` | Variant   | Report row                 |
+| ------- | --------- | -------------------------- |
+| 0       | `api`     | `dependencies[0]`          |
+| 1       | `api`     | `dependency_management[0]` |
+| 2       | `runtime` | `dependencies[1]`          |
+
 ## Limits and failures
 
 The selected file is limited to 1 MiB by default (16 MiB maximum). Exceeding
@@ -143,7 +164,8 @@ each counted before its report records are built: `xml_nodes` (1,048,576 XML
 nodes: elements, attributes, text, CDATA, comments and processing
 instructions), `dependency_rows` (65,536 dependency and constraint rows),
 `variants` (4,096 Gradle variants), `exclusions` (65,536 dependency exclusions
-summed over every row), `unresolved_records` (65,536 property-reference and
+summed over every row), `rejected_versions` (65,536 Gradle version rejection
+entries across dependencies and constraints), `unresolved_records` (65,536 property-reference and
 coordinate-gap records) and `repeated_variant_name_chars` (4,194,304 UTF-16
 code units of variant names repeated across dependency and constraint rows).
 A refusal reports the field, its effective value and range in `details.limit`;

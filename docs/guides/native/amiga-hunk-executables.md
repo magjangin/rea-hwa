@@ -1,8 +1,15 @@
 # Amiga Hunk executables
 
-`inspect-artifact` and `extract-artifact` recognize an AmigaOS Hunk file by
-the big-endian longword `0x000003F3` (a load file) or `0x000003E7` (an object
-file), regardless of filename. The reader works on local bytes only: it does
+`inspect-artifact` and `extract-artifact` check the first big-endian longword
+for `0x000003F3` (a load file) or `0x000003E7` (an object file), regardless
+of filename. A file ending immediately after either word yields an
+`amiga-hunk` inventory with a `truncated` limitation and unknown format
+coverage. Three bytes alone cannot identify either format.
+
+Recognition also checks the header fields available before the file ends.
+For example, a load header with an empty resident library list and a
+zero table size fails recognition even if the file ends before the first
+hunk number. The reader works on local bytes only: it does
 not run the program, apply relocations, or change the file. The container
 does not name a CPU. Motorola 68000 is the usual machine, and that fact has
 to come from outside the file.
@@ -30,7 +37,10 @@ blocks, and `HUNK_END`. Memory bits 30-31 are ignored when identifying a
 load-file block; load-file memory comes from the header size word. Bit 29
 marks an advisory record: its length-prefixed opaque payload is skipped
 without consuming a hunk, even when the remaining bits name a code block.
-Bounded file-level `HUNK_DEBUG` records are also accepted between hunks. In a load file, `HUNK_DREL32`
+Bounded file-level `HUNK_DEBUG` records are accepted before, between, or after
+load hunks. Their following `HUNK_SYMBOL` and `HUNK_END` records form a debug
+group; its symbols and debug presence are not assigned to a load hunk.
+In a load file, `HUNK_DREL32`
 (`0x3F7`) uses the same 16-bit count, target and offset words as
 `HUNK_RELOC32SHORT`, padded to a longword. The kind stays `drel32`.
 `HUNK_RELOC32` uses 32-bit words.

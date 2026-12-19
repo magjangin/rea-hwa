@@ -28,7 +28,6 @@ const excludedToolsByServer = new WeakMap<
   ReadonlySet<string>
 >();
 
-/** Canonical composition retains the constructor's existing identity defaults. */
 export class EvidenceMcpServer extends EvidenceMcpServerCore {
   constructor(
     info: Implementation,
@@ -65,11 +64,6 @@ export class EvidenceMcpServer extends EvidenceMcpServerCore {
       excludedToolsByServer.set(this, excludedTools);
   }
 
-  /**
-   * Out-of-scope tools stay registered but disabled: `tools/list` omits them
-   * and calls fail with the SDK's disabled-tool error, so status reports
-   * cannot direct agents to calls that always fail.
-   */
   override advertisesTool(name: string): boolean {
     if (excludedToolsByServer.get(this)?.has(name) === true) return false;
     return isToolFamilyAdvertised(

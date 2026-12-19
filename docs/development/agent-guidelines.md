@@ -253,6 +253,26 @@ the contract. Follow [test design and pruning](testing.md#test-design-and-prunin
 and use the [supervised command owner](testing.md#verifier-scripts) for commands
 launched by a verifier.
 
+## Syncing the fork with upstream
+
+The maintainer's installed `rea-hwa` MCP server runs `scripts/rea.mjs` from the
+main checkout, so verify an upstream merge in a separate Git worktree:
+`npm ci`, `npm run compile`, then the affected tests. Acceptance tests run
+`dist/`, so compile before them.
+
+Before moving `main` to a new package version, obtain the matching Windows
+native artifact as described in
+[native/windows/README.md](https://github.com/morluto/rea/blob/main/native/windows/README.md),
+run `npm run build:cached`, and restart MCP clients.
+
+Fork-specific dependency choices to keep:
+
+- `plist` stays on the upstream version. With 5.1.3,
+  `decode-interface-builder` rounded integers beyond 2^53.
+- `release-please` is on 17.12.0. Port upstream patch changes into
+  `patches/release-please+17.12.0.patch`. An installed copy that still carries
+  the previous patch must be reinstalled before `prepare` can apply the new one.
+
 ## Issues and Pull Requests
 
 Follow the

@@ -36,11 +36,12 @@ const writeBinaryInteger = (
   value: bigint,
 ) => {
   const marker = Buffer.alloc(9);
-  marker[0] = 0x13;
-  marker.writeBigInt64BE(BigInt(placeholder), 1);
+  marker[0] = 0x23;
+  marker.writeDoubleBE(placeholder, 1);
   const offset = bytes.indexOf(marker);
   expect(offset).toBeGreaterThan(0);
   expect(bytes.indexOf(marker, offset + marker.length)).toBe(-1);
+  bytes[offset] = 0x13;
   bytes.writeBigInt64BE(value, offset + 1);
 };
 

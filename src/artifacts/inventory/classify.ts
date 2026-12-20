@@ -67,6 +67,7 @@ import { artifactFormatDescriptor } from "../artifactFormats.js";
 import { admitEsp8266ImageHeader } from "../../domain/firmware/espImage.js";
 import { espImageReaderFailure } from "../EspImageArtifactReader.js";
 import { BinaryReader, hasXarMagic } from "../../domain/binaryContainer.js";
+import { hasTruncatedXarMagicPrefix } from "../../domain/macosPkgFormat.js";
 import {
   classifyStableRootArtifactHandle,
   type HashResult,
@@ -76,7 +77,12 @@ import type {
   ArtifactInventoryRootNativeFacts,
 } from "./types.js";
 import { readFatSliceHeaders } from "../../domain/apple/machoContainer.js";
-import { hasDiskImageSignature } from "../../domain/apple/diskImageFormat.js";
+import { readJvmClassIdentity } from "../../domain/java/jvmClassFile.js";
+import type { JvmClassMetadata } from "../../domain/formatMetadata/jvmClassMetadata.js";
+import {
+  hasDiskImageSignature,
+  rawDiskImageHeaderTruncation,
+} from "../../domain/apple/diskImageFormat.js";
 import {
   DFUSE_SUFFIX_BYTES,
   hasDfuSePrefix,
@@ -103,6 +109,7 @@ type RootInventoryClassification = RootClassification & {
   readonly readerAdmission: ArtifactReaderAdmission | undefined;
   readonly rootNativeFacts?: ArtifactInventoryRootNativeFacts | undefined;
   readonly recognitionLimitations?: readonly string[];
+  readonly jvmClass?: JvmClassMetadata;
 };
 
 const asRootNativeFormat = (
@@ -130,6 +137,7 @@ export const classifyAndHashRootForInventory = async (
     | "asarHeaderAdmission"
     | "selectedPath"
     | "expectedRootSha256"
+    | "admittedJvmClass"
     | "espFlashSelection"
     | "selectedRootFormat"
     | "readerLimits"
@@ -215,17 +223,27 @@ export const classifyAndHashRootForInventory = async (
         options.expectedRootSha256,
         admittedDigest.sha256,
       );
-    const { admission: classified, rootNativeFacts } = await classifyRootFormat(
-      path,
-      source,
-      probes,
-      options.signal,
-      options.asarHeaderAdmission,
-      options.selectedPath,
-      options.espFlashSelection,
-      options.selectedRootFormat,
-      options.readerLimits,
-    );
+    const {
+      admission: classified,
+      rootNativeFacts,
+      jvmClass,
+    } = admittedDigest !== undefined && options.admittedJvmClass !== undefined
+      ? {
+          admission: options.admittedJvmClass.kind,
+          rootNativeFacts: NO_ROOT_NATIVE_FACTS,
+          jvmClass: options.admittedJvmClass,
+        }
+      : await classifyRootFormat(
+          path,
+          source,
+          probes,
+          options.signal,
+          options.asarHeaderAdmission,
+          options.selectedPath,
+          options.espFlashSelection,
+          options.selectedRootFormat,
+          options.readerLimits,
+        );
     const format =
       typeof classified === "string" ? classified : classified.kind;
     const digest =
@@ -245,6 +263,7 @@ export const classifyAndHashRootForInventory = async (
         format,
         digest,
         rootNativeFacts,
+        ...(jvmClass === undefined ? {} : { jvmClass }),
         ...(recognitionLimitations.length === 0
           ? {}
           : { recognitionLimitations }),
@@ -408,6 +427,7 @@ const classifyRootFormat = async (
     | ArtifactOccurrence["artifact_format"]
     | ArtifactFormatAdmission;
   readonly rootNativeFacts: ArtifactInventoryRootNativeFacts;
+  readonly jvmClass?: JvmClassMetadata;
 }> => {
   const { handle } = source;
   const probe = createArtifactClassificationProbe(asarHeaderAdmission);
@@ -475,6 +495,18 @@ const classifyRootFormat = async (
       rootNativeFacts: NO_ROOT_NATIVE_FACTS,
     };
   }
+  const jvmClass =
+    archiveBytes > evidence.prefix.length
+      ? await readJvmClassIdentity(evidence.prefix, archiveBytes, read)
+      : evidence.fatHeader.state === "not-fat"
+        ? evidence.fatHeader.jvmClass
+        : undefined;
+  if (jvmClass != null)
+    return {
+      admission: jvmClass.kind,
+      rootNativeFacts: NO_ROOT_NATIVE_FACTS,
+      jvmClass,
+    };
   if (nesContainerFormat(evidence.prefix) !== undefined)
     return { admission: "ines", rootNativeFacts: NO_ROOT_NATIVE_FACTS };
   const mzTruncation = dosMzFixedHeaderTruncation(
@@ -497,13 +529,26 @@ const classifyRootFormat = async (
       admission: zipRootPackageFormat(lower),
       rootNativeFacts: NO_ROOT_NATIVE_FACTS,
     };
-  if (lower.endsWith(".pkg") && hasXarMagic(evidence.prefix))
-    return { admission: "pkg", rootNativeFacts: NO_ROOT_NATIVE_FACTS };
   if (
-    lower.endsWith(".dmg") &&
-    (await hasDiskImageSignature(archiveBytes, read))
+    lower.endsWith(".pkg") &&
+    (hasXarMagic(evidence.prefix) ||
+      hasTruncatedXarMagicPrefix(evidence.prefix, archiveBytes))
   )
-    return { admission: "dmg", rootNativeFacts: NO_ROOT_NATIVE_FACTS };
+    return { admission: "pkg", rootNativeFacts: NO_ROOT_NATIVE_FACTS };
+  if (lower.endsWith(".dmg")) {
+    const truncation = rawDiskImageHeaderTruncation(
+      evidence.prefix,
+      archiveBytes,
+    );
+    if (truncation !== undefined)
+      throw truncatedArtifact(
+        "dmg",
+        `${truncation.label} requires ${String(truncation.requiredBytes)} bytes, with only ${String(truncation.availableBytes)} bytes available at offset ${String(truncation.offset)}.`,
+        truncation,
+      );
+    if (await hasDiskImageSignature(archiveBytes, read))
+      return { admission: "dmg", rootNativeFacts: NO_ROOT_NATIVE_FACTS };
+  }
   if (
     await probeUefiFlashImage(handle, signal, {
       fileSize: archiveBytes,

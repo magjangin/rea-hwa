@@ -1067,7 +1067,7 @@ it("keeps fast feedback separate from complete qualification", async () => {
       on: z.object({
         push: z.unknown(),
         pull_request: z.unknown(),
-        schedule: z.array(z.object({ cron: z.string() })),
+        schedule: z.never().optional(),
         workflow_call: z.object({
           inputs: z.object({
             source_sha: z.object({
@@ -1106,11 +1106,7 @@ it("keeps fast feedback separate from complete qualification", async () => {
       ),
     })
     .parse(parse(await readRepoFile("../../../.github/workflows/ci.yml")));
-  expect(ci.on.schedule).toEqual([
-    { cron: "23 1,5,7,11,13,17,19,23 * * *" },
-    { cron: "23 9,15,21 * * *" },
-    { cron: "23 3 * * *" },
-  ]);
+  expect(ci.on.schedule).toBeUndefined();
   expect(ci.concurrency.group).toContain("'qualification' || 'feedback'");
   expect(ci.concurrency.group).toContain("inputs.source_sha ||");
   expect(ci.concurrency.group).toContain("github.ref");

@@ -271,6 +271,11 @@ Fork-specific dependency choices to keep:
   `patches/release-please+17.12.0.patch`. An installed copy that still carries
   the previous patch must be reinstalled before `prepare` can apply the new one.
 
+Keep the `schedule` triggers out of `ci.yml` and `website-contributors.yml` when
+an upstream merge brings them back. Full qualification expects the upstream
+product identity, and GitHub Actions cannot create pull requests in this
+repository.
+
 ## Issues and Pull Requests
 
 Follow the

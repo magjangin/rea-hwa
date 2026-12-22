@@ -230,12 +230,15 @@ commit and fetches its public avatar for `public/contributors/avatars.png`.
 Review and commit the JSON, PNG, rendered page, and catalog updates together.
 Builds and offline checks use the saved snapshot.
 
-The `Refresh website contributors` workflow runs these commands every Monday
-and on demand. When people or commit counts change, it opens or updates a pull
-request from `chore/refresh-website-contributors`. Set the
+The `Refresh website contributors` workflow runs these commands on demand. This
+repository receives the weekly refresh through upstream merges, so it has no
+schedule. When people or commit counts change, the workflow opens or updates a
+pull request from `chore/refresh-website-contributors`. Set the
 `WEBSITE_CONTRIBUTORS_TOKEN` Actions secret to a token that can push branches
 and open pull requests so CI starts on them. Without it, the workflow uses
-`GITHUB_TOKEN`, and CI starts only after you close and reopen the pull request.
+`GITHUB_TOKEN`, which requires the repository setting that allows GitHub Actions
+to create pull requests, and CI starts only after you close and reopen the pull
+request.
 
 ## Search and sharing metadata
 

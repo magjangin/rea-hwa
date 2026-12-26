@@ -1,5 +1,8 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { describe, expect, it } from "vitest";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import { parseClientConfiguration } from "./ClientConfigurationDocument.js";
 import { inlineRegistrationOverride } from "./ClientConfigurationFiles.js";
@@ -19,7 +22,7 @@ const sources = (
   {
     ...expectResultValue(
       parseClientConfiguration(
-        JSON.stringify({ mcp: { rea: kilo(file) } }),
+        JSON.stringify({ mcp: { [SERVER_KEY]: kilo(file) } }),
         "kilo",
       ),
     ),
@@ -28,7 +31,7 @@ const sources = (
   {
     ...expectResultValue(
       parseClientConfiguration(
-        JSON.stringify({ mcp: { rea: { environment: inline } } }),
+        JSON.stringify({ mcp: { [SERVER_KEY]: { environment: inline } } }),
         "kilo",
       ),
     ),

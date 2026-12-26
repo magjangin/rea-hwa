@@ -1,5 +1,6 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
 import { describe, expect, it } from "vitest";
 
 import { parseClientConfiguration } from "../application/ClientConfigurationDocument.js";
@@ -45,7 +46,7 @@ describe("MCP tool deadline allowance for a Ghidra decompile limit", () => {
         parseClientConfiguration(
           JSON.stringify({
             mcpServers: {
-              rea: {
+              [PRODUCT_IDENTITY.mcpServerKey]: {
                 command: "rea",
                 args: ["mcp"],
                 env: {

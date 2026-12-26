@@ -1,4 +1,7 @@
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -55,7 +58,7 @@ it.skipIf(process.platform === "win32")(
       configPath,
       JSON.stringify({
         mcpServers: {
-          rea: { command: process.execPath, args: [alias, "mcp"] },
+          [SERVER_KEY]: { command: process.execPath, args: [alias, "mcp"] },
         },
       }),
     );
@@ -131,7 +134,9 @@ it.each([
     await mkdir(pathInside(workspace.root, ".cursor"));
     await writeFile(
       configPath,
-      JSON.stringify({ mcpServers: { rea: { ...launcher, ...settings } } }),
+      JSON.stringify({
+        mcpServers: { [SERVER_KEY]: { ...launcher, ...settings } },
+      }),
     );
     const registrations = await readClientRegistrationStatuses(
       home,

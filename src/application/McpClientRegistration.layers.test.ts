@@ -1,6 +1,9 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { registerMcpClientOnHost } from "../../tests/fixtures/mcpRegistration.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -64,7 +67,7 @@ const effective = (
   );
   if (parsed === undefined)
     throw new Error("Fixture has no configuration documents");
-  return effectiveClientServer(parsed, "rea");
+  return effectiveClientServer(parsed, SERVER_KEY);
 };
 
 it("retains lower Kilo disable/environment policy without copying its source into the write target", async () => {
@@ -74,7 +77,7 @@ it("retains lower Kilo disable/environment policy without copying its source int
   const target = join(root, "project", "kilo.json");
   const lowerText = await write(lower, {
     mcp: {
-      rea: {
+      [SERVER_KEY]: {
         type: "local",
         command: ["old"],
         enabled: false,
@@ -97,7 +100,10 @@ it("retains lower Kilo disable/environment policy without copying its source int
     ...targetDocument,
     mcp: {
       ...targetDocument.mcp,
-      rea: { type: "local", command: [launcher.command, ...launcher.args] },
+      [SERVER_KEY]: {
+        type: "local",
+        command: [launcher.command, ...launcher.args],
+      },
     },
   });
   expect(effective([lowerText, targetText])).toMatchObject({
@@ -121,7 +127,10 @@ it("refuses a higher Kilo file launcher before creating the lower selected targe
   const higher = join(root, "outside-project", "kilo.json");
   const higherText = await write(higher, {
     mcp: {
-      rea: { type: "local", command: ["higher-server", "higher-argument"] },
+      [SERVER_KEY]: {
+        type: "local",
+        command: ["higher-server", "higher-argument"],
+      },
     },
   });
   const result = await registerMcpClientOnHost(
@@ -177,8 +186,8 @@ it.each(["kilo", "opencode"] as const)(
     const higherDocument = {
       mcp:
         format === "kilo"
-          ? { rea: higherRow }
-          : { servers: { rea: higherRow } },
+          ? { [SERVER_KEY]: higherRow }
+          : { servers: { [SERVER_KEY]: higherRow } },
     };
     let client: McpRegistrationClient;
     if (format === "kilo") client = clientFor(target, [target, higher]);
@@ -244,7 +253,7 @@ it("refuses a conflicting KILO_CONFIG_CONTENT launcher without mutating the inli
     documents: [
       expectResultValue(
         parseClientConfiguration(
-          '{"mcp":{"rea":{"type":"local","command":["inline-server"]}}}',
+          `{"mcp":{"${SERVER_KEY}":{"type":"local","command":["inline-server"]}}}`,
           "kilo",
         ),
       ),
@@ -290,20 +299,19 @@ it("retains harmless higher file and inline metadata as read-only inherited fact
   };
   const targetDocument = {
     theme: "target",
-    mcp: { rea: own, peer: { command: ["peer"] } },
+    mcp: { [SERVER_KEY]: own, peer: { command: ["peer"] } },
   };
   await write(target, targetDocument);
   const higherText = await write(higher, {
     mcp: {
-      rea: {
+      [SERVER_KEY]: {
         enabled: false,
         environment: { HIGHER: "1" },
         custom: { higher: true },
       },
     },
   });
-  const inlineText =
-    '{"mcp":{"rea":{"environment":{"INLINE":"1"},"custom":{"inline":true}}}}';
+  const inlineText = `{"mcp":{"${SERVER_KEY}":{"environment":{"INLINE":"1"},"custom":{"inline":true}}}}`;
   const inline = {
     origin: "KILO_CONFIG_CONTENT",
     documents: [
@@ -323,7 +331,7 @@ it("retains harmless higher file and inline metadata as read-only inherited fact
     ...targetDocument,
     mcp: {
       ...targetDocument.mcp,
-      rea: { ...own, command: [launcher.command, ...launcher.args] },
+      [SERVER_KEY]: { ...own, command: [launcher.command, ...launcher.args] },
     },
   });
   expect(effective([targetText, higherText, inlineText])).toMatchObject({
@@ -345,7 +353,7 @@ it("writes a complete OpenCode V2 row while leaving the lower policy file intact
   const lowerText = await write(lower, {
     mcp: {
       servers: {
-        rea: {
+        [SERVER_KEY]: {
           type: "local",
           command: ["old"],
           disabled: true,
@@ -369,7 +377,7 @@ it("writes a complete OpenCode V2 row while leaving the lower policy file intact
     mcp: {
       peer,
       servers: {
-        rea: {
+        [SERVER_KEY]: {
           type: "local",
           command: [launcher.command, ...launcher.args],
           disabled: false,
@@ -398,7 +406,7 @@ it("publishes through the last repeated target layer without copying intervening
   const originalTarget = await write(target, targetDocument);
   const middleText = await write(middle, {
     mcp: {
-      rea: {
+      [SERVER_KEY]: {
         type: "local",
         command: ["middle-old"],
         enabled: false,
@@ -419,7 +427,10 @@ it("publishes through the last repeated target layer without copying intervening
     ...targetDocument,
     mcp: {
       ...targetDocument.mcp,
-      rea: { type: "local", command: [launcher.command, ...launcher.args] },
+      [SERVER_KEY]: {
+        type: "local",
+        command: [launcher.command, ...launcher.args],
+      },
     },
   });
   expect(effective([targetText, middleText, targetText])).toMatchObject({

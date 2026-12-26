@@ -21,6 +21,9 @@ import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory
 import { phaseGate } from "../../tests/support/lifecycleHarness.js";
 import { ok } from "../domain/result.js";
 import { ArtifactResourceScope } from "../resources/ArtifactResourceScope.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 let resources: ArtifactResourceScope;
 beforeEach(() => {
   resources = new ArtifactResourceScope();
@@ -128,7 +131,7 @@ it("registers Cline CLI in the settings file selected by its environment", async
       await registerMcpClientOnHost(client, launcher, undefined, resources),
     ).toEqual(ok({ status: unchanged ? "unchanged" : "configured" }));
     expect(JSON.parse(await readFile(expected, "utf8"))).toMatchObject({
-      mcpServers: { rea: launcher },
+      mcpServers: { [SERVER_KEY]: launcher },
     });
   }
 });
@@ -401,7 +404,7 @@ describe("Selected argv and client metadata preservation", () => {
   it("preserves every peer and entry metadata while publishing exact argv with a private backup", async () => {
     const document = {
       "amp.mcpServers": {
-        rea: {
+        [SERVER_KEY]: {
           command: "old",
           args: ["old"],
           env: { KEEP: "value" },
@@ -424,11 +427,15 @@ describe("Selected argv and client metadata preservation", () => {
       ...document,
       "amp.mcpServers": {
         ...document["amp.mcpServers"],
-        rea: { ...document["amp.mcpServers"].rea, ...launcher },
+        [SERVER_KEY]: {
+          ...document["amp.mcpServers"][SERVER_KEY],
+          ...launcher,
+        },
       },
     });
     expect(await readFile(`${path}.rea.backup`, "utf8")).toBe(original);
-    expect((await stat(`${path}.rea.backup`)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32")
+      expect((await stat(`${path}.rea.backup`)).mode & 0o777).toBe(0o600);
     expect(
       (await readdir(directory)).some((name) =>
         name.startsWith(".rea-config-"),
@@ -451,14 +458,14 @@ describe("Selected argv and client metadata preservation", () => {
       ok({ status: "configured" }),
     );
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
-      "amp.mcpServers": { rea: launcher },
+      "amp.mcpServers": { [SERVER_KEY]: launcher },
     });
-    const scalar = '{"amp.mcpServers":{"rea":false,"other":7}}';
+    const scalar = `{"amp.mcpServers":{"${SERVER_KEY}":false,"other":7}}`;
     await writeFile(fixture.path, scalar);
     expect((await register(fixture.path, launcher)).ok).toBe(true);
     expect(
       JSON.parse(await readFile(fixture.path, "utf8"))["amp.mcpServers"],
-    ).toEqual({ rea: launcher, other: 7 });
+    ).toEqual({ [SERVER_KEY]: launcher, other: 7 });
     expect(await readFile(`${fixture.path}.rea.backup`, "utf8")).toBe(scalar);
   });
 
@@ -509,9 +516,11 @@ describe("Selected argv and client metadata preservation", () => {
     expect((await readFile(path)).equals(invalid)).toBe(true);
     expect(await readdir(directory)).toEqual(["settings.json"]);
     await writeFile(path, "{}");
-    await symlink(path, `${path}.rea.backup`);
-    expect((await register(path, launcher)).ok).toBe(false);
-    expect(await readFile(path, "utf8")).toBe("{}");
+    if (process.platform !== "win32") {
+      await symlink(path, `${path}.rea.backup`);
+      expect((await register(path, launcher)).ok).toBe(false);
+      expect(await readFile(path, "utf8")).toBe("{}");
+    }
   });
 });
 
@@ -546,7 +555,7 @@ describe("Registration cancellation and mixed outcomes", () => {
       ),
     ).toBe(false);
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
-      "amp.mcpServers": { rea: launcher },
+      "amp.mcpServers": { [SERVER_KEY]: launcher },
     });
     expect(await readdir(directory)).toEqual(["settings.json"]);
   });
@@ -622,7 +631,7 @@ describe("Registration cancellation with independent failures", () => {
     ]);
     expect(outcomes[1]).toMatchObject({ status: "not_started" });
     expect(JSON.parse(await readFile(first.path, "utf8"))).toEqual({
-      "amp.mcpServers": { rea: launcher },
+      "amp.mcpServers": { [SERVER_KEY]: launcher },
     });
     expect(await readFile(second.path, "utf8")).toBe("{}");
     close.mockRestore();
@@ -721,7 +730,8 @@ describe("Registration cancellation and sibling outcomes", () => {
       { status: "not_started" },
     ]);
     expect(
-      JSON.parse(await readFile(good.path, "utf8")).mcpServers.rea.command,
+      JSON.parse(await readFile(good.path, "utf8")).mcpServers[SERVER_KEY]
+        .command,
     ).toBe("next");
   });
 });
@@ -837,7 +847,7 @@ describe("Client registration publication recovery", () => {
       expect(resources.hasPending).toBe(false);
       expect(await readdir(first.directory)).toEqual(["settings.json"]);
       expect(
-        JSON.parse(await readFile(second.path, "utf8")).mcp.rea.command,
+        JSON.parse(await readFile(second.path, "utf8")).mcp[SERVER_KEY].command,
       ).toEqual([launcher.command, ...launcher.args]);
     } finally {
       close.mockRestore();
@@ -845,21 +855,26 @@ describe("Client registration publication recovery", () => {
     }
   });
 
-  it("resolves an owned configuration symlink to its selected file", async () => {
-    const { path, directory } = await settingsFixture("{}");
-    const alias = join(directory, "alias.json");
-    await symlink(path, alias);
-    const result = await register(alias, launcher);
-    expect(result.ok).toBe(true);
-    expect(
-      JSON.parse(await readFile(path, "utf8"))["amp.mcpServers"].rea,
-    ).toEqual(launcher);
-    expect(await readFile(alias, "utf8")).toBe(await readFile(path, "utf8"));
-  });
+  it.skipIf(process.platform === "win32")(
+    "resolves an owned configuration symlink to its selected file",
+    async () => {
+      const { path, directory } = await settingsFixture("{}");
+      const alias = join(directory, "alias.json");
+      await symlink(path, alias);
+      const result = await register(alias, launcher);
+      expect(result.ok).toBe(true);
+      expect(
+        JSON.parse(await readFile(path, "utf8"))["amp.mcpServers"][SERVER_KEY],
+      ).toEqual(launcher);
+      expect(await readFile(alias, "utf8")).toBe(await readFile(path, "utf8"));
+    },
+  );
 });
 
 it("refuses a semantic no-op when the admitted file was replaced with identical bytes", async () => {
-  const original = JSON.stringify({ "amp.mcpServers": { rea: launcher } });
+  const original = JSON.stringify({
+    "amp.mcpServers": { [SERVER_KEY]: launcher },
+  });
   const { path } = await settingsFixture(original);
   const read = regularReads.readRegularFileTextSnapshot;
   let reads = 0;
@@ -886,7 +901,7 @@ it("canonicalizes an existing Muse legacy selector through MCP registration", as
     schema_version: 1,
     mcpServers: {
       peer: { command: "peer" },
-      rea: {
+      [SERVER_KEY]: {
         command: "old",
         transport: "stdio",
         env: { KEEP: "1" },
@@ -907,7 +922,7 @@ it("canonicalizes an existing Muse legacy selector through MCP registration", as
     ...original,
     mcpServers: {
       ...original.mcpServers,
-      rea: {
+      [SERVER_KEY]: {
         command: "rea",
         args: ["mcp"],
         type: "stdio",

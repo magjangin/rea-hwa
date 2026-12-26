@@ -457,7 +457,7 @@ it.skipIf(process.platform === "win32")(
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: { REA_AGENT_ENV_COMMAND: "" },
@@ -538,7 +538,7 @@ it.skipIf(process.platform === "win32")(
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: {
@@ -587,7 +587,12 @@ it.skipIf(process.platform === "win32")(
         REA_DOCKER_COMMAND: docker,
       },
     };
-    await writeFile(file, JSON.stringify({ mcp: { servers: { rea: row } } }));
+    await writeFile(
+      file,
+      JSON.stringify({
+        mcp: { servers: { [PRODUCT_IDENTITY.mcpServerKey]: row } },
+      }),
+    );
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(project);
     const probe = vi.fn(async (path: string) => {
       const stdout = path === runner ? "agent-env 0.9.1485" : root;
@@ -613,7 +618,9 @@ it.skipIf(process.platform === "win32")(
       await rm(file);
       await writeFile(
         join(user, "opencode.json"),
-        JSON.stringify({ mcp: { servers: { rea: row } } }),
+        JSON.stringify({
+          mcp: { servers: { [PRODUCT_IDENTITY.mcpServerKey]: row } },
+        }),
       );
       probe.mockClear();
       await host.desktopBuildFacts?.(["opencode"]);
@@ -637,7 +644,7 @@ it.skipIf(process.platform === "win32")(
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: {
@@ -711,7 +718,7 @@ it.skipIf(process.platform === "win32")(
         join(home, ".claude.json"),
         JSON.stringify({
           mcpServers: {
-            rea: {
+            [PRODUCT_IDENTITY.mcpServerKey]: {
               command: process.execPath,
               args: ["/opt/rea/scripts/rea.mjs", "mcp"],
               env: {
@@ -775,7 +782,7 @@ it.skipIf(process.platform === "win32")(
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: { REA_AGENT_ENV_COMMAND: "/private/value/agent-env" },
@@ -861,50 +868,53 @@ it.skipIf(process.platform === "win32")(
   },
 );
 
-it("recognizes a gzip runtime archive with a different top folder", async () => {
-  const { root, bin, home } = await buildHost(
-    "rea-desktop-doctor-archive-gzip-",
-  );
-  const packed = join(root, "packed");
-  await mkdir(join(packed, "package", "scripts"), { recursive: true });
-  await writeFile(join(packed, "package", "scripts", "rea.mjs"), "");
-  await writeFile(
-    join(packed, "package", "package.json"),
-    JSON.stringify({ version: PRODUCT_IDENTITY.packageVersion }),
-  );
-  const archive = join(root, "runtime.tar.gz");
-  await execute("tar", ["-czf", archive, "-C", packed, "package"]);
-  const facts = await readFacts(
-    {
-      HOME: home,
-      USERPROFILE: home,
-      PATH: `${bin}:/usr/bin:/bin`,
-      REA_BUILD_COMPUTER_REA_ARCHIVE: archive,
-    },
-    [],
-  );
-  expect(facts.archive).toMatchObject({ path: archive, status: "current" });
+it.skipIf(process.platform === "win32")(
+  "recognizes a gzip runtime archive with a different top folder",
+  async () => {
+    const { root, bin, home } = await buildHost(
+      "rea-desktop-doctor-archive-gzip-",
+    );
+    const packed = join(root, "packed");
+    await mkdir(join(packed, "package", "scripts"), { recursive: true });
+    await writeFile(join(packed, "package", "scripts", "rea.mjs"), "");
+    await writeFile(
+      join(packed, "package", "package.json"),
+      JSON.stringify({ version: PRODUCT_IDENTITY.packageVersion }),
+    );
+    const archive = join(root, "runtime.tar.gz");
+    await execute("tar", ["-czf", archive, "-C", packed, "package"]);
+    const facts = await readFacts(
+      {
+        HOME: home,
+        USERPROFILE: home,
+        PATH: `${bin}:/usr/bin:/bin`,
+        REA_BUILD_COMPUTER_REA_ARCHIVE: archive,
+      },
+      [],
+    );
+    expect(facts.archive).toMatchObject({ path: archive, status: "current" });
 
-  const python = (await execute("which", ["python3"])).stdout.trim();
-  const runner = join(bin, "agent-env");
-  await writeFile(runner, `#!${python}\nprint('agent-env 0.9.1485')\n`, {
-    mode: 0o755,
-  });
-  const withoutSystemPython = await readFacts(
-    {
-      HOME: home,
-      USERPROFILE: home,
-      PATH: bin,
-      REA_AGENT_ENV_COMMAND: runner,
-      REA_BUILD_COMPUTER_REA_ARCHIVE: archive,
-    },
-    [],
-  );
-  expect(withoutSystemPython.archive).toMatchObject({
-    path: archive,
-    status: "current",
-  });
-});
+    const python = (await execute("which", ["python3"])).stdout.trim();
+    const runner = join(bin, "agent-env");
+    await writeFile(runner, `#!${python}\nprint('agent-env 0.9.1485')\n`, {
+      mode: 0o755,
+    });
+    const withoutSystemPython = await readFacts(
+      {
+        HOME: home,
+        USERPROFILE: home,
+        PATH: bin,
+        REA_AGENT_ENV_COMMAND: runner,
+        REA_BUILD_COMPUTER_REA_ARCHIVE: archive,
+      },
+      [],
+    );
+    expect(withoutSystemPython.archive).toMatchObject({
+      path: archive,
+      status: "current",
+    });
+  },
+);
 
 it.skipIf(process.platform === "win32")(
   "settles every client inspection before reporting a retained runner close failure",

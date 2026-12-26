@@ -1,6 +1,9 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
 import { describe, expect, it } from "vitest";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 import { parse } from "yaml";
 import {
   effectiveClientServer,
@@ -591,16 +594,15 @@ describe("Hermes configuration YAML", () => {
 });
 
 it("retains exact integer settings through a parsed Hermes launcher refresh", () => {
-  const source =
-    "mcp_servers:\n  rea:\n    command: old\n    identifier: 9007199254740993 # caller identifier\n    negative: -9007199254740993\n    safe: 9007199254740991\n    mode: 0600\n";
+  const source = `mcp_servers:\n  ${SERVER_KEY}:\n    command: old\n    identifier: 9007199254740993 # caller identifier\n    negative: -9007199254740993\n    safe: 9007199254740991\n    mode: 0600\n`;
   const parsed = expectResultValue(parseClientConfiguration(source, "hermes"));
-  const previous = parsed.servers.rea as Record<string, unknown>;
+  const previous = parsed.servers[SERVER_KEY] as Record<string, unknown>;
   const result = serializeClientConfiguration(
     withClientServers(
       parsed,
       {
         ...parsed.servers,
-        rea: { ...previous, command: "rea" },
+        [SERVER_KEY]: { ...previous, command: "rea" },
       },
       HOST_PLATFORM.platform,
     ),
@@ -611,7 +613,7 @@ it("retains exact integer settings through a parsed Hermes launcher refresh", ()
   expect(result.value).toBe(source.replace("command: old", "command: rea"));
   expect(parse(result.value, { version: "1.1", intAsBigInt: true })).toEqual({
     mcp_servers: {
-      rea: {
+      [SERVER_KEY]: {
         command: "rea",
         identifier: 9007199254740993n,
         negative: -9007199254740993n,
@@ -784,8 +786,7 @@ describe("Hermes registration refresh through inherited merges", () => {
   });
 
   it("keeps an inherited stdio transport through a launcher refresh", () => {
-    const source =
-      "defaults: &defaults\n  transport: stdio\n  command: rea\n  args: [mcp]\nmcp_servers:\n  rea:\n    <<: *defaults\n";
+    const source = `defaults: &defaults\n  transport: stdio\n  command: rea\n  args: [mcp]\nmcp_servers:\n  ${SERVER_KEY}:\n    <<: *defaults\n`;
     const client = supportedClients(
       "/home/rea-test",
       HOST_PLATFORM.platform,
@@ -798,7 +799,7 @@ describe("Hermes registration refresh through inherited merges", () => {
       "hermes",
       ["rea", "mcp"],
       { A: "1" },
-      effectiveClientServer(parsed, "rea"),
+      effectiveClientServer(parsed, SERVER_KEY),
       {
         analysisProvider: "auto",
         ghidraStartupTimeoutMs: 1,
@@ -809,7 +810,7 @@ describe("Hermes registration refresh through inherited merges", () => {
     const written = serializeClientConfiguration(
       withClientServers(
         parsed,
-        { ...parsed.servers, rea: registration.value },
+        { ...parsed.servers, [SERVER_KEY]: registration.value },
         HOST_PLATFORM.platform,
       ),
       "hermes",
@@ -819,7 +820,7 @@ describe("Hermes registration refresh through inherited merges", () => {
     expect(written.value).toContain("<<: *defaults");
     expect(parseHermesConfigurationYaml(written.value)).toMatchObject({
       mcp_servers: {
-        rea: { transport: "stdio", command: "rea", env: { A: "1" } },
+        [SERVER_KEY]: { transport: "stdio", command: "rea", env: { A: "1" } },
       },
     });
   });

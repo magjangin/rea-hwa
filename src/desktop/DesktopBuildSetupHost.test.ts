@@ -169,7 +169,7 @@ it.skipIf(process.platform === "win32").each([
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: {
@@ -237,7 +237,7 @@ it.skipIf(process.platform === "win32")(
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [PRODUCT_IDENTITY.mcpServerKey]: {
             command: process.execPath,
             args: ["/opt/rea/scripts/rea.mjs", "mcp"],
             env: {

@@ -1,6 +1,9 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
 import { describe, expect, it } from "vitest";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import {
   parseClientConfiguration,
@@ -24,7 +27,7 @@ const configureRegistration = (original: string, format: "toml" | "grok") => {
     parsed,
     {
       ...parsed.servers,
-      rea: registration,
+      [SERVER_KEY]: registration,
     },
     HOST_PLATFORM.platform,
   );
@@ -43,7 +46,7 @@ describe("TOML configuration source capacity", () => {
       ).join("");
       const original =
         "\uFEFF" +
-        `${prefix}[mcp_servers.rea]\ncommand = "previous"\n[tail]\nempty = ""\nlast = 7`.replaceAll(
+        `${prefix}[mcp_servers.${SERVER_KEY}]\ncommand = "previous"\n[tail]\nempty = ""\nlast = 7`.replaceAll(
           "\n",
           newline,
         );
@@ -92,7 +95,7 @@ describe("TOML configuration source capacity", () => {
   it("removes only REA from a large multiline Grok disabled-server list", () => {
     const otherNames = '"other",\n'.repeat(500_000);
     const original =
-      `disabled_mcp_servers = [\n"rea",\n${otherNames}]\n` +
+      `disabled_mcp_servers = [\n${JSON.stringify(SERVER_KEY)},\n${otherNames}]\n` +
       '[mcp_servers.other]\ncommand = "other"\n';
     const { configured } = configureRegistration(original, "grok");
     const result = expectResultValue(
@@ -103,7 +106,7 @@ describe("TOML configuration source capacity", () => {
     );
     expect(result.servers).toEqual({
       other: { command: "other" },
-      rea: registration,
+      [SERVER_KEY]: registration,
     });
   });
 });

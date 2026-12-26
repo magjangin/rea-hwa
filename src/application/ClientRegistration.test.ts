@@ -1,6 +1,9 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
 import { expect, it } from "vitest";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import {
   parseClientRegistrationPolicy,
@@ -199,8 +202,8 @@ it.each([null, 42, ["value"], { VALUE: 123 }])(
 );
 
 it.each([
-  "extensions:\n  rea:\n    cmd: old\n    env:\n",
-  "extensions:\n  rea:\n    cmd: old\n    env: null\n",
+  `extensions:\n  ${SERVER_KEY}:\n    cmd: old\n    env:\n`,
+  `extensions:\n  ${SERVER_KEY}:\n    cmd: old\n    env: null\n`,
 ])(
   "reads a null Goose env alias as a malformed environment, not an empty one: %j",
   (text) => {

@@ -36,6 +36,9 @@ import { AnalysisCleanupLease } from "./resources/AnalysisCleanupLease.js";
 import { CURRENT_ENTRYPOINT_PATH } from "./process/CurrentEntrypointPath.js";
 import * as configurationFiles from "./application/ClientConfigurationFiles.js";
 import { RegularFileCleanupFailure } from "./filesystem/OwnedRegularFile.js";
+import { PRODUCT_IDENTITY } from "./identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 const readyDisplay = {
   ok: true,
@@ -633,7 +636,7 @@ const opencodeRegistration = (
       join(directory, "opencode.json"),
       JSON.stringify({
         mcp: {
-          rea: {
+          [SERVER_KEY]: {
             type: "local",
             command: [process.execPath, CURRENT_ENTRYPOINT_PATH, "mcp"],
             enabled: true,
@@ -678,16 +681,23 @@ test.each(["native", "legacy user alias"] as const)(
       REA_KUNA_COMMAND: join(project, "unavailable-provider"),
     };
     if (layout === "legacy user alias") {
-      await writeFile(direct, JSON.stringify({ mcp: { rea: launcher } }));
+      await writeFile(
+        direct,
+        JSON.stringify({ mcp: { [SERVER_KEY]: launcher } }),
+      );
       await writeFile(
         join(home, "opencode.json"),
-        JSON.stringify({ mcp: { rea: { ...launcher, environment: setting } } }),
+        JSON.stringify({
+          mcp: { [SERVER_KEY]: { ...launcher, environment: setting } },
+        }),
       );
     } else {
       await writeFile(
         direct,
         JSON.stringify({
-          mcp: { servers: { rea: { ...launcher, environment: setting } } },
+          mcp: {
+            servers: { [SERVER_KEY]: { ...launcher, environment: setting } },
+          },
         }),
       );
     }
@@ -869,7 +879,7 @@ test("keeps a Qwen registration's variable expression out of the probe", async (
     join(home, ".qwen/settings.json"),
     JSON.stringify({
       mcpServers: {
-        rea: {
+        [SERVER_KEY]: {
           command: "rea",
           args: ["mcp"],
           env: { PATH: "${PATH}:/opt/jdk/bin" },
@@ -1250,7 +1260,7 @@ test("keeps a Qwen PATH expression unresolved for provider readiness", async () 
     join(home, ".qwen/settings.json"),
     JSON.stringify({
       mcpServers: {
-        rea: {
+        [SERVER_KEY]: {
           command: "node",
           args: ["rea"],
           env: { PATH: "${PATH}", REA_JADX_MCP_JAR: jar },

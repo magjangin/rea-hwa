@@ -1,6 +1,9 @@
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
 import { expect, it } from "vitest";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import {
   parseClientConfiguration,
@@ -10,7 +13,7 @@ import {
 
 const original = [
   'root = "retained # root string"',
-  "[mcp_servers.rea] # server header note",
+  `[mcp_servers.${SERVER_KEY}] # server header note`,
   'command = "old # command token" # command note',
   "args = [",
   '  "argument # value token", # array note',
@@ -19,7 +22,7 @@ const original = [
   "# multiline value token",
   '""" # multiline note',
   "literal = 'literal # value token' # literal note",
-  "[mcp_servers.rea.tools.binary_session] # tool header note",
+  `[mcp_servers.${SERVER_KEY}.tools.binary_session] # tool header note`,
   'approval_mode = "approve" # caller approval',
   "[mcp_servers.other]",
   'command = "other" # peer note',
@@ -39,7 +42,7 @@ it.each([
     const other = { command: "other" };
     const servers =
       operation === "replace"
-        ? { other, rea: { command: "new", args: [] } }
+        ? { other, [SERVER_KEY]: { command: "new", args: [] } }
         : { other };
     const result = serializeClientConfiguration(
       withClientServers(parsed, servers, HOST_PLATFORM.platform),
@@ -79,11 +82,11 @@ it.each([
 
 it("retains comments from dotted REA assignments and nested inline values", () => {
   for (const source of [
-    'mcp_servers.rea.command = "old # string token" # dotted note\n',
-    'mcp_servers = { rea = { args = ["old # string token", # inline value note\n] }, other = { command = "other" } }\n',
+    `mcp_servers.${SERVER_KEY}.command = "old # string token" # dotted note\n`,
+    `mcp_servers = { ${SERVER_KEY} = { args = ["old # string token", # inline value note\n] }, other = { command = "other" } }\n`,
   ]) {
     const parsed = expectResultValue(parseClientConfiguration(source, "toml"));
-    const { rea: removed, ...servers } = parsed.servers;
+    const { [SERVER_KEY]: removed, ...servers } = parsed.servers;
     expect(removed).toBeDefined();
     const result = serializeClientConfiguration(
       withClientServers(parsed, servers, HOST_PLATFORM.platform),
@@ -108,13 +111,12 @@ it("retains comments from dotted REA assignments and nested inline values", () =
 it.each(["toml", "grok"] as const)(
   "retains scalar types in an inline %s registration while refreshing its launcher",
   (format) => {
-    const source =
-      'mcp_servers = { rea = { command = "old", large = 1e20, exact = 9007199254740992.0, limit = inf, floor = -inf, unknown = nan, zero = -0.0, date = 2026-11-10, clock = 12:34:56, local = 2026-11-10T12:34:56, offset = 2026-11-10T12:34:56-05:00 }, peer = { command = "peer" } } # retained\n';
+    const source = `mcp_servers = { ${SERVER_KEY} = { command = "old", large = 1e20, exact = 9007199254740992.0, limit = inf, floor = -inf, unknown = nan, zero = -0.0, date = 2026-11-10, clock = 12:34:56, local = 2026-11-10T12:34:56, offset = 2026-11-10T12:34:56-05:00 }, peer = { command = "peer" } } # retained\n`;
     const parsed = expectResultValue(parseClientConfiguration(source, format));
-    const previous = parsed.servers.rea as Record<string, unknown>;
+    const previous = parsed.servers[SERVER_KEY] as Record<string, unknown>;
     const servers = {
       ...parsed.servers,
-      rea: { ...previous, command: "new" },
+      [SERVER_KEY]: { ...previous, command: "new" },
     };
     const result = serializeClientConfiguration(
       withClientServers(parsed, servers, HOST_PLATFORM.platform),

@@ -1,6 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory.js";
 import {
@@ -134,7 +137,7 @@ it("compares a caller selection as setup spells it", async () => {
     join(home, ".claude.json"),
     JSON.stringify({
       mcpServers: {
-        rea: {
+        [SERVER_KEY]: {
           command: "/current/rea",
           args: ["mcp"],
           env: {
@@ -209,7 +212,7 @@ it.each([
       join(directory, "claude_desktop_config.json"),
       JSON.stringify({
         mcpServers: {
-          rea: {
+          [SERVER_KEY]: {
             command: "/current/rea",
             args: ["mcp"],
             ...(env === undefined ? {} : { env }),
@@ -236,7 +239,7 @@ it("does not read Hopper records for clients that keep TCC responsibility", asyn
     join(home, ".claude.json"),
     JSON.stringify({
       mcpServers: {
-        rea: {
+        [SERVER_KEY]: {
           command: "/current/rea",
           args: ["mcp"],
           env: { HOPPER_LAUNCHER_PATH: "/private/custom/hopper" },

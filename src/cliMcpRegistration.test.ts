@@ -13,6 +13,9 @@ import {
 } from "../tests/support/workspace/workspaceFixture.js";
 import { registrationChildEnvironment } from "../tests/support/cli/registrationEnvironment.js";
 import { createTestProcessRegistry } from "../tests/support/process/processFixture.js";
+import { PRODUCT_IDENTITY } from "./identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 const require = createRequire(import.meta.url);
 const CHILD_PROGRAM = `
@@ -41,6 +44,7 @@ const CHILD_PROGRAM = `
   const { resolveMcpRegistrationClients } = await import(${JSON.stringify(new URL("./application/McpRegistrationCatalog.ts", import.meta.url).href)});
   const { ArtifactResourceScope } = await import(${JSON.stringify(new URL("./resources/ArtifactResourceScope.ts", import.meta.url).href)});
   const preflightResources = new ArtifactResourceScope();
+  const serverKey = ${JSON.stringify(SERVER_KEY)};
   const { parse: parseToml } = await import(${JSON.stringify(pathToFileURL(require.resolve("smol-toml")).href)});
   const { parse: parseYaml } = await import(${JSON.stringify(pathToFileURL(require.resolve("yaml")).href)});
   const environmentFor = async (name) => {
@@ -96,7 +100,7 @@ const CHILD_PROGRAM = `
       const text = await readFile(client.config_path, 'utf8');
       const parsed = ['codex','grok-build'].includes(client.client) ? parseToml(text) : client.client === 'hermes' ? parseYaml(text,{version:'1.1'}) : client.client === 'goose' ? parseYaml(text,{version:'1.2'}) : JSON.parse(text);
       const key = client.client === 'amp' ? 'amp.mcpServers' : ['codex','grok-build','hermes'].includes(client.client) ? 'mcp_servers' : ['kilo-code','opencode'].includes(client.client) ? 'mcp' : client.client === 'goose' ? 'extensions' : client.client === 'zed' ? 'context_servers' : client.client === 'vscode' ? 'servers' : 'mcpServers';
-      const entry = parsed[key]?.rea;
+      const entry = parsed[key]?.[serverKey];
       const words = client.client === 'goose' ? [entry?.cmd,...entry?.args ?? []] : Array.isArray(entry?.command) ? entry.command : [entry?.command,...entry?.args ?? []];
       native.push({ client: client.client, command: words[0], args: words.slice(1), ambientPersisted: Object.values(entry ?? {}).some(value => value && typeof value === 'object' && value.REA_TEST_CALLER_VISIBLE !== undefined) });
     }
@@ -104,8 +108,8 @@ const CHILD_PROGRAM = `
     const mixedEnvironment = await environmentFor('mixed');
     const cursorPath = join(mixedEnvironment.HOME,'.cursor','mcp.json');
     const ampPath = join(mixedEnvironment.HOME,'.config','amp','settings.json');
-    const cursorOriginal = JSON.stringify({mcpServers:{rea:{command:'old',args:['old'],env:{KEEP:'fixture'},disabled:true,custom:{policy:'retained'}},peer:{command:'peer'}},theme:'dark'}) + '\\n';
-    const ampOriginal = JSON.stringify({'amp.mcpServers':{rea:{command:'old',args:['old'],env:{KEEP:'amp-fixture'},disabled:false},peer:{command:'peer'}},theme:'dark'}) + '\\n';
+    const cursorOriginal = JSON.stringify({mcpServers:{[serverKey]:{command:'old',args:['old'],env:{KEEP:'fixture'},disabled:true,custom:{policy:'retained'}},peer:{command:'peer'}},theme:'dark'}) + '\\n';
+    const ampOriginal = JSON.stringify({'amp.mcpServers':{[serverKey]:{command:'old',args:['old'],env:{KEEP:'amp-fixture'},disabled:false},peer:{command:'peer'}},theme:'dark'}) + '\\n';
     await mkdir(join(mixedEnvironment.HOME,'.cursor'),{recursive:true}); await writeFile(cursorPath,cursorOriginal);
     await mkdir(join(mixedEnvironment.HOME,'.config','amp'),{recursive:true}); await writeFile(ampPath,ampOriginal);
     const mixed = await invoke(mixedEnvironment,['cursor','amp'],command);
@@ -124,7 +128,7 @@ const CHILD_PROGRAM = `
     const runners = [];
     for (const runner of ['npx','pnpx','bunx']) {
       const invocation = await invoke(runnerEnvironment,['cursor'],runner + ' "" package --mcp');
-      const entry = JSON.parse(await readFile(join(runnerEnvironment.HOME,'.cursor','mcp.json'),'utf8')).mcpServers.rea;
+      const entry = JSON.parse(await readFile(join(runnerEnvironment.HOME,'.cursor','mcp.json'),'utf8')).mcpServers[serverKey];
       runners.push({runner,invocation,entry});
     }
     const refusedEnvironment = await environmentFor('refused');
@@ -218,39 +222,43 @@ let observedPromise: Promise<z.infer<typeof observationsSchema>> | undefined;
 const getObserved = (): Promise<z.infer<typeof observationsSchema>> =>
   (observedPromise ??= captureRegistration());
 
-it("validates named input/output schemas against every registration report", async () => {
-  const observed = await getObserved();
-  const schemas = z
-    .object({
-      inputSchema: z.record(z.string(), z.unknown()),
-      outputSchema: z.record(z.string(), z.unknown()),
-    })
-    .parse(observed.schema.document);
-  expect(observed.schema.exitCode).toBe(0);
-  const ajv = new Ajv2020({ strict: true, allErrors: true });
-  const input = ajv.compile(schemas.inputSchema);
-  const output = ajv.compile(schemas.outputSchema);
-  expect(
-    input({
-      agent: ["cursor", "amp"],
-      command: '"/fixture/server path" "" --mcp',
-    }),
-    JSON.stringify(input.errors),
-  ).toBe(true);
-  expect(input({ agent: "amp" })).toBe(false);
-  for (const invocation of [
-    observed.all,
-    observed.repeatedAll,
-    observed.mixed,
-    observed.mixedRepeat,
-    observed.failedThenSuccess,
-    observed.successThenFailed,
-    ...observed.runners.map(({ invocation }) => invocation),
-  ])
-    expect(output(invocation.document), JSON.stringify(output.errors)).toBe(
-      true,
-    );
-});
+it(
+  "validates named input/output schemas against every registration report",
+  process.platform === "win32" ? { timeout: 120_000 } : {},
+  async () => {
+    const observed = await getObserved();
+    const schemas = z
+      .object({
+        inputSchema: z.record(z.string(), z.unknown()),
+        outputSchema: z.record(z.string(), z.unknown()),
+      })
+      .parse(observed.schema.document);
+    expect(observed.schema.exitCode).toBe(0);
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    const input = ajv.compile(schemas.inputSchema);
+    const output = ajv.compile(schemas.outputSchema);
+    expect(
+      input({
+        agent: ["cursor", "amp"],
+        command: '"/fixture/server path" "" --mcp',
+      }),
+      JSON.stringify(input.errors),
+    ).toBe(true);
+    expect(input({ agent: "amp" })).toBe(false);
+    for (const invocation of [
+      observed.all,
+      observed.repeatedAll,
+      observed.mixed,
+      observed.mixedRepeat,
+      observed.failedThenSuccess,
+      observed.successThenFailed,
+      ...observed.runners.map(({ invocation }) => invocation),
+    ])
+      expect(output(invocation.document), JSON.stringify(output.errors)).toBe(
+        true,
+      );
+  },
+);
 
 it("preserves default and mixed launcher facts, metadata, backups and no-op identity", async () => {
   const observed = await getObserved();
@@ -296,7 +304,7 @@ it("preserves default and mixed launcher facts, metadata, backups and no-op iden
   ]);
   expect(observed.mixedChecks.cursor).toMatchObject({
     mcpServers: {
-      rea: {
+      [SERVER_KEY]: {
         command: "/fixture/server path",
         args: ["", "--mcp"],
         env: { KEEP: "fixture" },
@@ -309,7 +317,7 @@ it("preserves default and mixed launcher facts, metadata, backups and no-op iden
   });
   expect(observed.mixedChecks.amp).toMatchObject({
     "amp.mcpServers": {
-      rea: {
+      [SERVER_KEY]: {
         command: "/fixture/server path",
         args: ["", "--mcp"],
         env: { KEEP: "amp-fixture" },

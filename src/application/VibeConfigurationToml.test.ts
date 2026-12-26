@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { expectResultValue } from "../../tests/support/expectResultValue.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
+
+const SERVER_KEY = PRODUCT_IDENTITY.mcpServerKey;
 
 import {
   parseClientConfiguration,
@@ -41,7 +44,7 @@ const SIBLING_TOML = [
 ].join("\n");
 
 const REA_ENTRY = {
-  name: "rea",
+  name: SERVER_KEY,
   transport: "stdio",
   command: "/opt/node/bin/node",
   args: ["/opt/rea/scripts/rea.mjs", "mcp"],
@@ -66,11 +69,11 @@ describe("Mistral Vibe TOML configuration", () => {
     const parsed = expectResultValue(parseClientConfiguration("", "vibe"));
     const serialized = serializeVibeServers(
       parsed,
-      { rea: REA_ENTRY },
+      { [SERVER_KEY]: REA_ENTRY },
       undefined,
     );
     expect(serialized).toContain("[[mcp_servers]]");
-    expect(serialized).toContain('name = "rea"');
+    expect(serialized).toContain(`name = "${SERVER_KEY}"`);
     expect(serialized).toContain('transport = "stdio"');
     expect(serialized).toContain("[mcp_servers.env]");
     expect(parseClientToml(serialized)).toEqual({
@@ -92,7 +95,7 @@ describe("Mistral Vibe TOML configuration", () => {
 
       const addedText = serializeVibeServers(
         parsed,
-        { ...parsed.servers, rea: REA_ENTRY },
+        { ...parsed.servers, [SERVER_KEY]: REA_ENTRY },
         source,
       );
       for (const comment of [
@@ -107,7 +110,7 @@ describe("Mistral Vibe TOML configuration", () => {
         parseClientConfiguration(addedText, "vibe"),
       );
       expect(afterAdd.document.mcp_servers).toHaveLength(3);
-      expect(afterAdd.servers.rea).toEqual(REA_ENTRY);
+      expect(afterAdd.servers[SERVER_KEY]).toEqual(REA_ENTRY);
       expect(afterAdd.document.active_model).toBe("devstral-2");
       expect(afterAdd.document.tools).toEqual({ auto_approve: ["read_file"] });
 
@@ -117,16 +120,17 @@ describe("Mistral Vibe TOML configuration", () => {
       };
       const updatedText = serializeVibeServers(
         afterAdd,
-        { ...afterAdd.servers, rea: updatedEntry },
+        { ...afterAdd.servers, [SERVER_KEY]: updatedEntry },
         addedText,
       );
       const afterUpdate = expectResultValue(
         parseClientConfiguration(updatedText, "vibe"),
       );
       expect(afterUpdate.document.mcp_servers).toHaveLength(3);
-      expect(afterUpdate.servers.rea).toEqual(updatedEntry);
+      expect(afterUpdate.servers[SERVER_KEY]).toEqual(updatedEntry);
 
-      const { rea: removed, ...remainingServers } = afterUpdate.servers;
+      const { [SERVER_KEY]: removed, ...remainingServers } =
+        afterUpdate.servers;
       expect(removed).toBeDefined();
       const removedText = serializeVibeServers(
         afterUpdate,
@@ -151,7 +155,7 @@ describe("Mistral Vibe TOML configuration", () => {
     const parsed = expectResultValue(parseClientConfiguration(source, "vibe"));
     const withRea = serializeVibeServers(
       parsed,
-      { ...parsed.servers, rea: REA_ENTRY },
+      { ...parsed.servers, [SERVER_KEY]: REA_ENTRY },
       source,
     );
     expect(withRea).toContain("# inline note");
@@ -159,9 +163,9 @@ describe("Mistral Vibe TOML configuration", () => {
       parseClientConfiguration(withRea, "vibe"),
     );
     expect(reparsed.document.mcp_servers).toHaveLength(2);
-    expect(reparsed.servers.rea).toEqual(REA_ENTRY);
+    expect(reparsed.servers[SERVER_KEY]).toEqual(REA_ENTRY);
 
-    const { rea: _removed, ...rest } = reparsed.servers;
+    const { [SERVER_KEY]: _removed, ...rest } = reparsed.servers;
     const removed = serializeVibeServers(reparsed, rest, withRea);
     expect(
       expectResultValue(parseClientConfiguration(removed, "vibe")).document,
@@ -172,14 +176,14 @@ describe("Mistral Vibe TOML configuration", () => {
     const source = [
       "# Top-level user comment",
       'active_model = "devstral-2" # model note',
-      'mcp_servers = [{ name = "rea", transport = "stdio", command = "/old/node", args = ["/old/rea", "mcp"] }, { name = "peer", transport = "stdio", command = "uvx", args = ["peer"] }] # inline note',
+      `mcp_servers = [{ name = "${SERVER_KEY}", transport = "stdio", command = "/old/node", args = ["/old/rea", "mcp"] }, { name = "peer", transport = "stdio", command = "uvx", args = ["peer"] }] # inline note`,
       "# Footer comment",
       "",
     ].join("\n");
     const parsed = expectResultValue(parseClientConfiguration(source, "vibe"));
     const updated = serializeVibeServers(
       parsed,
-      { ...parsed.servers, rea: REA_ENTRY },
+      { ...parsed.servers, [SERVER_KEY]: REA_ENTRY },
       source,
     );
     expect(updated).toContain("# Top-level user comment");
@@ -203,7 +207,7 @@ describe("Mistral Vibe TOML configuration", () => {
   it("reports earlier duplicate same-name rows via shadowedClientServers and collapses duplicates on write", () => {
     const duplicated = [
       "[[mcp_servers]]",
-      'name = "rea"',
+      `name = "${SERVER_KEY}"`,
       'transport = "stdio"',
       'command = "/first/node"',
       'args = ["/first/rea", "mcp"]',
@@ -215,7 +219,7 @@ describe("Mistral Vibe TOML configuration", () => {
       'args = ["peer"]',
       "",
       "[[mcp_servers]]",
-      'name = "rea"',
+      `name = "${SERVER_KEY}"`,
       'transport = "stdio"',
       'command = "/second/node"',
       'args = ["/second/rea", "mcp"]',
@@ -224,10 +228,10 @@ describe("Mistral Vibe TOML configuration", () => {
     const parsed = expectResultValue(
       parseClientConfiguration(duplicated, "vibe"),
     );
-    expect(shadowedClientServers(duplicated, parsed, "rea")).toEqual({
+    expect(shadowedClientServers(duplicated, parsed, SERVER_KEY)).toEqual({
       servers: [
         {
-          name: "rea",
+          name: SERVER_KEY,
           transport: "stdio",
           command: "/first/node",
           args: ["/first/rea", "mcp"],
@@ -238,7 +242,7 @@ describe("Mistral Vibe TOML configuration", () => {
 
     const collapsedText = serializeVibeServers(
       parsed,
-      { ...parsed.servers, rea: REA_ENTRY },
+      { ...parsed.servers, [SERVER_KEY]: REA_ENTRY },
       duplicated,
     );
     const reparsed = expectResultValue(
@@ -261,7 +265,7 @@ describe("Mistral Vibe TOML configuration", () => {
       'active_model = "devstral-2"',
       "",
       "[[mcp_servers]]",
-      'name = "rea"',
+      `name = "${SERVER_KEY}"`,
       'transport = "stdio"',
       'command = "/old/node"',
       'args = ["/old/rea", "mcp"]',
@@ -291,7 +295,7 @@ describe("Mistral Vibe TOML configuration", () => {
 
     const updatedText = serializeVibeServers(
       parsed,
-      { ...parsed.servers, rea: REA_ENTRY },
+      { ...parsed.servers, [SERVER_KEY]: REA_ENTRY },
       separated,
     );
     for (const comment of [
@@ -316,7 +320,7 @@ describe("Mistral Vibe TOML configuration", () => {
       },
     ]);
 
-    const { rea: _removed, ...remaining } = parsed.servers;
+    const { [SERVER_KEY]: _removed, ...remaining } = parsed.servers;
     const removedText = serializeVibeServers(parsed, remaining, separated);
     for (const comment of [
       "# Top comment",
@@ -348,7 +352,11 @@ describe("Mistral Vibe TOML configuration", () => {
     ].join("\n");
     const parsed = expectResultValue(parseClientConfiguration(source, "vibe"));
     const mutatedUnrelated = {
-      ...withClientServers(parsed, { rea: REA_ENTRY }, HOST_PLATFORM.platform),
+      ...withClientServers(
+        parsed,
+        { [SERVER_KEY]: REA_ENTRY },
+        HOST_PLATFORM.platform,
+      ),
       active_model: "other-model",
     };
     expect(

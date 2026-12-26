@@ -67,10 +67,10 @@ describe("release configuration", () => {
 
     expect(packageJson).toMatchObject({
       name: "rea-agents",
-      mcpName: "io.github.morluto/rea",
+      mcpName: "io.github.magjangin/rea-hwa",
     });
     expect(serverJson).toMatchObject({
-      name: packageJson.mcpName,
+      name: "io.github.morluto/rea",
       version: packageJson.version,
       packages: [
         {

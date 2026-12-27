@@ -16,6 +16,7 @@ and session semantics across adapters. Pin toolchain in [.nvmrc](.nvmrc) and
 - **최신 반영 요약 (`cad52ea3ff` 이후 487커밋):**
   - **포크 전용:** FMOD/Wwise 오디오 리더, SWF 추출, CRIWARE `@UTF` float/double 보정, `tools/` 8종 스위트(UTF-8 stdio·창 숨김·타임아웃 검증), `plist 5.1.2` 고정, `ci.yml`·`website-contributors.yml` 스케줄 트리거 중지(`3a7d4c9ad4`, `1b0b29091a`).
   - **업스트림 동기화 (`56aea0047f`):** JVM 상수풀/바이트코드/직접 인터페이스/심볼릭 참조 검사 및 성능 개선, CLI JSON 필드 오류 구분, KTX2 ASTC SFLOAT mip 패딩 보정 등.
+- **클라이언트 등록 검증 (2026-12-27):** 매주 화요일 도는 `Native MCP registration`이 실패하던 원인은 검증 스크립트에 업스트림 이름 `rea`가 박혀 있던 것이다. 포크의 등록 이름은 `rea-hwa`다(`PRODUCT_IDENTITY.mcpServerKey`). codex·claude·gemini·opencode 네 스크립트는 이 값을 읽게 고쳤고 GitHub에서 여섯 작업 모두 통과했다. 하이픈이 든 이름이라 OpenCode는 `tools["rea-hwa"].` 표기를 쓴다. 최신 클라이언트로 바로 확인하려면 워크플로를 수동 실행하며 `latest_clients`를 켠다. CI에 없는 나머지 8개(cline, commandcode, copilot, deepseek, grok, native-agent, omp, qwen)에는 아직 `rea`가 박혀 있고 확인하지 못해 그대로 두었다.
 - **포크 동기화 규칙:** 메인 체크아웃이 실사용 MCP 서버를 직접 구동하므로 업스트림 머지는 별도 Git worktree에서 `npm ci` → `npm run compile` → 영향 테스트 순으로 검증한다. 상세: [agent-guidelines.md#syncing-the-fork-with-upstream](docs/development/agent-guidelines.md#syncing-the-fork-with-upstream).
 
 ## Always-On Invariants

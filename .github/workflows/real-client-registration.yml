@@ -1,6 +1,11 @@
 name: Native MCP registration
 on:
   workflow_dispatch:
+    inputs:
+      latest_clients:
+        description: "Use the latest client releases, like the weekly schedule"
+        type: boolean
+        default: false
   schedule:
     - cron: "31 8 * * 2"
   pull_request:
@@ -61,7 +66,7 @@ jobs:
         env:
           CLIENT: ${{ matrix.client }}
           CLIENT_PACKAGE: ${{ matrix.package }}
-          CLIENT_VERSION: ${{ github.event_name == 'schedule' && 'latest' || matrix.version }}
+          CLIENT_VERSION: ${{ (github.event_name == 'schedule' || inputs.latest_clients) && 'latest' || matrix.version }}
         run: |
           image_tag="node:$(cat .nvmrc)-bookworm"
           image="mirror.gcr.io/library/$image_tag"

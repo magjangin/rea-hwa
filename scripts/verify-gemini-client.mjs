@@ -37,14 +37,16 @@ const { geminiUnsupportedLiteral } = await importVerifierSource(
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const runtimeRoot = process.env.REA_VERIFY_RUNTIME_ROOT ?? repo;
-const [{ toolContract }, { contractsForToolFamilies }] = await Promise.all([
-  importSelectedRuntime(runtimeRoot, "contracts/toolContracts.js", [
-    "toolContract",
-  ]),
-  importSelectedRuntime(runtimeRoot, "contracts/toolFamilies.js", [
-    "contractsForToolFamilies",
-  ]),
-]);
+const [{ toolContract }, { contractsForToolFamilies }, { PRODUCT_IDENTITY }] =
+  await Promise.all([
+    importSelectedRuntime(runtimeRoot, "contracts/toolContracts.js", [
+      "toolContract",
+    ]),
+    importSelectedRuntime(runtimeRoot, "contracts/toolFamilies.js", [
+      "contractsForToolFamilies",
+    ]),
+    importSelectedRuntime(runtimeRoot, "identity.js", ["PRODUCT_IDENTITY"]),
+  ]);
 const command = process.env.REA_VERIFY_GEMINI_COMMAND ?? "gemini";
 const mode = process.argv[2] ?? "call";
 const entryPoint = /\.(c|m)?js$/iu.test(command) ? resolve(command) : undefined;
@@ -350,7 +352,7 @@ await withVerifierCleanup(async () => {
             "--approval-mode",
             mode !== "call" ? "default" : "yolo",
             "--allowed-mcp-server-names",
-            "rea",
+            PRODUCT_IDENTITY.mcpServerKey,
             "--output-format",
             "stream-json",
             "-p",

@@ -30,6 +30,7 @@ import {
 } from "./verify/clients/model-fixture.mjs";
 import { VerifierFixture } from "./lib/verifier-fixture.mjs";
 import { matchingClientRuntimeContracts } from "./verify/clients/runtime-contracts.mjs";
+import { importSelectedRuntime } from "./verify/clients/selected-runtime.mjs";
 import {
   openCodeVerificationEnvironment,
   assertIsolatedOpenCodeSources,
@@ -58,6 +59,15 @@ assert(
   "REA_VERIFY_OPENCODE_DIALECT must be v1 or v2",
 );
 
+const { PRODUCT_IDENTITY } = await importSelectedRuntime(
+  runtimeRoot,
+  "identity.js",
+  ["PRODUCT_IDENTITY"],
+);
+const { mcpServerKey } = PRODUCT_IDENTITY;
+const catalogPathPrefix = /^[A-Za-z_$][\w$]*$/u.test(mcpServerKey)
+  ? `tools.${mcpServerKey}.`
+  : `tools[${JSON.stringify(mcpServerKey)}].`;
 const runtimeContracts = await matchingClientRuntimeContracts(
   runtimeRoot,
   repo,
@@ -158,7 +168,7 @@ await withVerifierCleanup(async () => {
             return toolCallMessage("call_rea_catalog", "execute", {
               code: `const paths = []; let offset = 0;
                 do {
-                  const page = await search({ namespace: "rea", offset });
+                  const page = await search({ namespace: ${JSON.stringify(mcpServerKey)}, offset });
                   paths.push(...page.items.map(item => item.path));
                   if (!page.next) break;
                   if (page.next.offset <= offset) throw Error("OpenCode catalog cursor did not advance");
@@ -175,7 +185,7 @@ await withVerifierCleanup(async () => {
             result,
             "OpenCode must return its native REA namespace search results",
           );
-          catalogFixture.assertNames(result.reaCatalogPaths, "tools.rea.");
+          catalogFixture.assertNames(result.reaCatalogPaths, catalogPathPrefix);
           catalogSize = result.reaCatalogPaths.length;
           finalSeen = true;
           return { role: "assistant", content: "REA_CLIENT_COMPATIBILITY_OK" };
@@ -301,8 +311,16 @@ await withVerifierCleanup(async () => {
           },
           mcp:
             dialect === "v2"
-              ? { servers: { other: unrelatedServer, rea: reaServer } }
-              : { other: unrelatedServer, rea: reaServer },
+              ? {
+                  servers: {
+                    other: unrelatedServer,
+                    [mcpServerKey]: reaServer,
+                  },
+                }
+              : {
+                  other: unrelatedServer,
+                  [mcpServerKey]: reaServer,
+                },
         },
         null,
         2,

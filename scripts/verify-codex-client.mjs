@@ -10,6 +10,7 @@ import {
   ProviderProcessSupervisor,
 } from "../dist/process/ProviderProcess.js";
 import { cleanupOwnedProcessGroup } from "../dist/process/ProcessOwnership.js";
+import { PRODUCT_IDENTITY } from "../dist/identity.js";
 import { createVerifierCommands } from "./lib/verify-commands.mjs";
 import {
   VerifierFixture,
@@ -156,14 +157,19 @@ await withVerifierFixture(
           name,
         );
       assert.deepEqual(servers.get("control"), ["probe_environment_absent"]);
-      const tools = servers.get("rea");
+      const tools = servers.get(PRODUCT_IDENTITY.mcpServerKey);
       assert(tools, "Codex must launch the REA registration");
       fixture.assertNames(tools);
       process.stdout.write(
         JSON.stringify({
           client: version,
           catalogSize: tools.length,
-          checked: ["plain", "structured", "control", "rea"],
+          checked: [
+            "plain",
+            "structured",
+            "control",
+            PRODUCT_IDENTITY.mcpServerKey,
+          ],
         }) + "\n",
       );
     } catch (cause) {

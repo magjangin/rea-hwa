@@ -35,6 +35,7 @@ const runtimeRoot = process.env.REA_VERIFY_RUNTIME_ROOT ?? repo;
 const [
   { TOOL_CONTRACTS, toolContract },
   { contractsForToolFamilies },
+  { PRODUCT_IDENTITY },
   { createCatalogIdentity },
   { parseMcpOutputSchemaProfile },
   { resolveMcpOutputSchemaProfile },
@@ -46,6 +47,7 @@ const [
   importSelectedRuntime(runtimeRoot, "contracts/toolFamilies.js", [
     "contractsForToolFamilies",
   ]),
+  importSelectedRuntime(runtimeRoot, "identity.js", ["PRODUCT_IDENTITY"]),
   importSelectedRuntime(runtimeRoot, "contracts/catalog/catalogIdentity.js", [
     "createCatalogIdentity",
   ]),
@@ -141,7 +143,7 @@ await withVerifierCleanup(async () => {
           mode === "scoped-chat" &&
           tools.some((tool) => tool.name === "ToolSearch")
         ) {
-          const prefix = "mcp__rea__";
+          const prefix = `mcp__${PRODUCT_IDENTITY.mcpServerKey}__`;
           const names = new Set(
             tools
               .map(({ name }) => name)
@@ -175,7 +177,9 @@ await withVerifierCleanup(async () => {
             "Claude must expose REA tools or its native pending-server wait",
           );
           pendingServerWaits++;
-          return call(wait.name, { servers: ["rea"] });
+          return call(wait.name, {
+            servers: [PRODUCT_IDENTITY.mcpServerKey],
+          });
         }
         const prefix = analysis.name.slice(
           0,
@@ -333,8 +337,10 @@ await withVerifierCleanup(async () => {
                 allow: [
                   "Skill",
                   "WaitForMcpServers",
-                  "mcp__rea__analyze_javascript_application",
-                  ...(mode === "call" ? ["mcp__rea__binary_session"] : []),
+                  `mcp__${PRODUCT_IDENTITY.mcpServerKey}__analyze_javascript_application`,
+                  ...(mode === "call"
+                    ? [`mcp__${PRODUCT_IDENTITY.mcpServerKey}__binary_session`]
+                    : []),
                 ],
               },
             }),

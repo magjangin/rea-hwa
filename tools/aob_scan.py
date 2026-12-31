@@ -193,9 +193,10 @@ class BinaryImage:
                 sname = segname.rstrip(b"\x00").decode("ascii", errors="replace")
                 if sname == "__TEXT":
                     self.base = vmaddr
-                if filesize > 0:
+                sec_foff = slice_off + fileoff
+                if filesize > 0 and sec_foff < self.size:
                     is_exec = bool(initprot & 4)
-                    self.sections.append((sname, vmaddr - self.base, vmsize, slice_off + fileoff, filesize, is_exec))
+                    self.sections.append((sname, vmaddr - self.base, vmsize, sec_foff, min(filesize, self.size - sec_foff), is_exec))
             pos += cmdsize
         if not self.sections:
             self.sections.append(("RAW", 0, self.size - slice_off, slice_off, self.size - slice_off, True))

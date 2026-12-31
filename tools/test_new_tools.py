@@ -389,6 +389,14 @@ class ToolBatchTests(TempDirCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("허용되지 않은 도구", r.stderr)
 
+    def test_rejects_non_numeric_job_timeout(self):
+        jobs_path = self.write("bad_jobs.json", json.dumps([
+            {"id": "bad", "tool": "il2cpp_meta.py", "args": ["--version"], "timeout": None},
+        ]))
+        r = run("tool_batch.py", "--jobs", jobs_path)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("timeout", r.stderr)
+
 
 # ───────────────────────── Node wrappers ─────────────────────────
 

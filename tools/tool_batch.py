@@ -88,7 +88,11 @@ def parse_jobs(args):
                 die(f"작업 #{i}에 'tool' 필드가 없습니다.")
             tname, tpath = resolve_tool_path(item["tool"])
             targs = [str(a) for a in item.get("args", [])]
-            timeout = float(item.get("timeout", args.timeout))
+            raw_timeout = item.get("timeout", args.timeout)
+            try:
+                timeout = float(raw_timeout)
+            except (TypeError, ValueError):
+                die(f"작업 #{i}의 timeout은 0보다 큰 유한수여야 합니다: {raw_timeout}")
             if not math.isfinite(timeout) or timeout <= 0:
                 die(f"작업 #{i}의 timeout은 0보다 큰 유한수여야 합니다: {timeout}")
             jobs.append({

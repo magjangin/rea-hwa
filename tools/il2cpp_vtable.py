@@ -23,11 +23,12 @@ import json
 import os
 import re
 import sys
-from collections import defaultdict
+from collections import defaultdict, deque
 
 VERSION = "1.0"
 
 NAMESPACE_RE = re.compile(r"^// Namespace: ?(.*)$")
+WHERE_SPLIT_RE = re.compile(r"\s+where\s+")
 TYPE_DECL_RE = re.compile(
     r"^(?:\[[^\]]*\]\s*)*(?:[a-z]+\s+)*(class|struct|interface|enum)\s+([^\s:{/]+)"
     r"(?:\s*:\s*([^/{]+?))?\s*(?://\s*TypeDefIndex:\s*(\d+))?\s*$"
@@ -176,7 +177,7 @@ class DumpIndex:
                         if bases_str:
                             for b in split_top_level(bases_str, ","):
                                 # 'where T : ...' 절 제거
-                                b_clean = re.split(r"\s+where\s+", b, maxsplit=1)[0].strip()
+                                b_clean = WHERE_SPLIT_RE.split(b, maxsplit=1)[0].strip()
                                 if b_clean:
                                     raw_bases.append(b_clean)
                         key = f"{cur_ns}.{tname}#{type_seq}" if cur_ns else f"{tname}#{type_seq}"
@@ -312,9 +313,9 @@ class DumpIndex:
         """BFS로 모든 조상(클래스 + 인터페이스) 반환."""
         visited = set()
         order = []
-        queue = list(self.types[key].base_keys)
+        queue = deque(self.types[key].base_keys)
         while queue:
-            k = queue.pop(0)
+            k = queue.popleft()
             if k in visited or k == key:
                 continue
             visited.add(k)
@@ -326,9 +327,9 @@ class DumpIndex:
         """BFS로 모든 직·간접 하위 클래스/구현체 반환."""
         visited = set()
         order = []
-        queue = list(self.children.get(key, ()))
+        queue = deque(self.children.get(key, ()))
         while queue:
-            k = queue.pop(0)
+            k = queue.popleft()
             if k in visited or k == key:
                 continue
             visited.add(k)
@@ -518,6 +519,7 @@ def cmd_overrides(args):
 
     # 대상 타입과 조상에서 해당 메서드(및 슬롯)를 찾음
     ancestors = idx.all_ancestors(target_key)
+    ancestor_set = set(ancestors)
     descendants = idx.all_descendants(target_key)
 
     # 기준 슬롯 수집 (대상 또는 조상에서 동일 이름 메서드의 Slot)
@@ -540,7 +542,7 @@ def cmd_overrides(args):
             continue
         seen_keys.add(k)
         ti = idx.types[k]
-        role = "target" if k == target_key else ("ancestor" if k in ancestors else "descendant")
+        role = "target" if k == target_key else ("ancestor" if k in ancestor_set else "descendant")
         for m in ti.methods:
             name_match = (m.name == meth_name or m.sig == meth_name)
             slot_match = (m.slot is not None and m.slot in target_slots and m.name == meth_name)

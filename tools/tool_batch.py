@@ -126,6 +126,37 @@ def parse_jobs(args):
     return jobs
 
 
+def _terminate_process_tree(proc):
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        except Exception:
+            pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except OSError:
+        pass
+
+
+def _close_pipes(proc):
+    for stream in (proc.stdout, proc.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
 def run_one_job(job):
     """단일 작업을 독립 파이썬 프로세스로 실행하고 timeout 초과 시 즉시 종료."""
     cmd = [sys.executable, "-I", job["path"], *job["args"]]
@@ -155,10 +186,11 @@ def run_one_job(job):
             "stderr": stderr,
         }
     except subprocess.TimeoutExpired:
-        proc.kill()
+        _terminate_process_tree(proc)
         try:
             stdout, stderr = proc.communicate(timeout=5)
         except Exception:
+            _close_pipes(proc)
             stdout, stderr = "", ""
         elapsed = round(time.monotonic() - t0, 3)
         return {
@@ -172,6 +204,13 @@ def run_one_job(job):
             "stdout": stdout,
             "stderr": (stderr + f"\n[tool_batch] 타임라인({job['timeout']}s) 초과로 종료됨").strip(),
         }
+    except BaseException:
+        _terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            _close_pipes(proc)
+        raise
 
 
 def main():

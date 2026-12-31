@@ -33,7 +33,25 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
             console.error(
               `[${label}] ${scriptName} exceeded timeout (${envTimeout}s); terminating`,
             );
-            child.kill();
+            if (process.platform === "win32" && child.pid) {
+              try {
+                const killer = spawn(
+                  "taskkill",
+                  ["/PID", String(child.pid), "/T", "/F"],
+                  { stdio: "ignore", windowsHide: true },
+                );
+                killer.on("error", () => {
+                  try {
+                    child.kill();
+                  } catch {}
+                });
+                killer.unref();
+              } catch {
+                child.kill();
+              }
+            } else {
+              child.kill();
+            }
           }, timeoutMs)
         : null;
     child.on("error", (err) => {

@@ -146,10 +146,10 @@ def check_encryption(path):
                 if pos + 8 > len(blob):
                     break
                 cmd, size = struct.unpack_from("<II", blob, pos)
-                if cmd in (0x21, 0x2C) and pos + 20 <= len(blob):               # LC_ENCRYPTION_INFO(_64)
-                    found = struct.unpack_from("<I", blob, pos + 16)[0]
-                if size < 8:
+                if size < 8 or pos + size > len(blob):
                     break
+                if cmd in (0x21, 0x2C) and size >= 20:               # LC_ENCRYPTION_INFO(_64)
+                    found = struct.unpack_from("<I", blob, pos + 16)[0]
                 pos += size
             name = {CPU_ARM64: "arm64", CPU_X86_64: "x86_64"}.get(cpu, f"0x{cpu:X}")
             if found is None:
@@ -174,7 +174,7 @@ class Symbols:
         pairs = {}
         with open(dump_cs, encoding="utf-8", errors="ignore") as f:
             for line in f:
-                if "// RVA:" in line:
+                if line.lstrip().startswith("// RVA:"):
                     m = RVA_LINE_RE.search(line)
                     if m:
                         pairs[int(m.group(1), 16)] = int(m.group(2), 16)
@@ -183,7 +183,7 @@ class Symbols:
         self.rvas = sorted(pairs)
         self.offsets = pairs
 
-        with open(script_json, encoding="utf-8") as f:
+        with open(script_json, encoding="utf-8", errors="replace") as f:
             d = json.load(f)
         self.methods, self.by_name, self.data, self.shared = {}, {}, {}, {}
         for x in d.get("ScriptMethod", []):
@@ -343,6 +343,8 @@ def main():
         die("--binary, --dump, --script-json 이 필요합니다 (또는 --check-encryption <파일>).")
     if not (a.classes or a.methods):
         die("--class 또는 --method 를 지정해 주세요.")
+    if a.max_functions <= 0:
+        die("--max-functions 는 1 이상이어야 합니다.")
     try:
         import capstone  # noqa: F401
     except ImportError:
@@ -362,7 +364,7 @@ def main():
         for rva in sorted(targets):
             end, truncated = sym.end_of(rva)
             fo = sym.file_offset(rva)
-            if fo is None or base_off + fo >= len(blob):
+            if fo is None or fo < 0 or base_off + fo >= len(blob):
                 out.append(f"; ===== {targets[rva]}  RVA {rva:#x}: 파일 오프셋을 계산할 수 없음\n")
                 continue
             code = blob[base_off + fo: base_off + fo + (end - rva)]

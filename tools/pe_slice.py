@@ -71,7 +71,11 @@ class Pe:
             die("x64 PE(PE32+)만 지원합니다. 32비트 바이너리는 크기가 작으면 REA로 통째로 열어 주세요.")
         self.base = struct.unpack_from("<Q", b, opt + 24)[0]
         ndirs = struct.unpack_from("<I", b, opt + 108)[0]
-        self.exc_rva, self.exc_size = struct.unpack_from("<II", b, opt + 112 + 8 * 3) if ndirs > 3 else (0, 0)
+        self.exc_rva, self.exc_size = (
+            struct.unpack_from("<II", b, opt + 112 + 8 * 3)
+            if ndirs > 3 and opt + 112 + 8 * 4 <= opt + optsz
+            else (0, 0)
+        )
         self.secs = []
         s = opt + optsz
         for i in range(nsec):
@@ -104,17 +108,18 @@ class Pe:
 
     def read(self, rva, size):
         s = self.sec_of(rva)
-        if s is None:
+        if s is None or size <= 0 or s["rp"] >= len(self.blob):
             return b""
         off = rva - s["va"]
-        avail = max(0, min(size, s["rs"] - off))
+        avail = max(0, min(size, s["rs"] - off, len(self.blob) - (s["rp"] + off)))
         return self.blob[s["rp"] + off:s["rp"] + off + avail]
 
     def page(self, rva_page):
         out = bytearray(PAGE)
         s = self.sec_of(rva_page)
-        if s is not None:
-            lo, hi = max(rva_page, s["va"]), min(rva_page + PAGE, s["va"] + s["rs"])
+        if s is not None and s["rp"] < len(self.blob):
+            max_rs = min(s["rs"], len(self.blob) - s["rp"])
+            lo, hi = max(rva_page, s["va"]), min(rva_page + PAGE, s["va"] + max_rs)
             if hi > lo:
                 fo = s["rp"] + (lo - s["va"])
                 out[lo - rva_page:hi - rva_page] = self.blob[fo:fo + (hi - lo)]
@@ -185,7 +190,7 @@ class Names:
             return
         if not os.path.isfile(script_json):
             die(f"script.json이 없습니다: {script_json} (Il2CppDumper 덤프를 먼저 만들어 주세요)")
-        with open(script_json, encoding="utf-8") as f:
+        with open(script_json, encoding="utf-8", errors="replace") as f:
             d = json.load(f)
         for x in d.get("ScriptMethod", []):
             self.methods.setdefault(x["Address"], x["Name"])
@@ -273,6 +278,8 @@ def write_pe(path, pe, ranges, exports):
     edata_va = (ranges[-1][1] + PAGE - 1) & ~(PAGE - 1)
     items = sorted(exports.items(), key=lambda kv: kv[1].encode())
     n = len(items)
+    if n > 0xFFFF:
+        die(f"export 이름이 {n}개로 PE 서수 한도(65535)를 초과했습니다. 대상 함수를 줄여 주세요.")
     eat, npt = 40, 40 + 4 * n
     ot = npt + 4 * n
     str_off = ot + 2 * n
@@ -330,8 +337,14 @@ def parse_rva(text):
     try:
         if "-" in text:
             a, b = text.split("-", 1)
-            return int(a, 16), int(b, 16)
-        return int(text, 16), None
+            start, end = int(a, 16), int(b, 16)
+            if start < 0 or end <= start:
+                die(f"--rva 범위가 잘못됐습니다(시작 < 끝이어야 함): {text}")
+            return start, end
+        start = int(text, 16)
+        if start < 0:
+            die(f"--rva 값이 음수일 수 없습니다: {text}")
+        return start, None
     except ValueError:
         die(f"--rva 형식이 잘못됐습니다: {text} (예: 0x66F670 또는 0x66F670-0x66FC90)")
 
@@ -368,6 +381,8 @@ def main():
         die("--class / --method / --rva 중 하나 이상을 지정해 주세요.")
     if (a.classes or a.methods) and not a.script_json:
         die("--class / --method 는 --script-json 이 필요합니다.")
+    if a.max_functions <= 0:
+        die("--max-functions 는 1 이상이어야 합니다.")
 
     with Pe(a.dll) as pe:
         names = Names(a.script_json)
@@ -408,8 +423,12 @@ def main():
         ranges += [(t & ~(PAGE - 1), (t & ~(PAGE - 1)) + PAGE) for t in datas]
         gap = 0
         merged = merge(ranges, pe, gap)
+        max_gap = max((s["va"] + max(s["vs"], s["rs"]) for s in pe.secs), default=PAGE)
         while len(merged) > MAX_SECTIONS:
-            gap = max(gap * 2, PAGE)
+            next_gap = max(gap * 2, PAGE)
+            if next_gap > max_gap and gap >= max_gap:
+                die(f"서로 다른 섹션이 너무 많아({len(merged)}개) 조각 PE 한도({MAX_SECTIONS}개) 안에 담을 수 없습니다. 대상 함수를 줄여 주세요.")
+            gap = min(next_gap, max_gap)
             merged = merge(ranges, pe, gap)
 
         # 이름: 대상 함수 → 매핑된 코드 범위 안의 메서드 이름 전부 → 대상 함수가 읽는 데이터(문자열 · 메타데이터)

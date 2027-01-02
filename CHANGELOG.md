@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fork (`rea-hwa-v7.1.1`): Harden `tools/` slicing/scanning bounds, use zero-copy `mmap` scans and single-pass RTTI/vtable lookup, clamp Node wrapper timer delays, and guard `tool_batch.py` JSON validation.
+
+- Fork (`rea-hwa-v7.1.1`): Fix Unreal Pak v9 encrypted-index footer truncation (`UNREAL_PAK_MAX_FOOTER_BYTES = 222`), reject negative CriWare CPK sizes/offsets, speed up FMOD FSB5 sample-end lookup to `O(N)`, and skip unterminated SWF `DoABC` tags.
+
 - Report an NTFS MFT file cut inside its four-byte `FILE` magic as truncated.
 
 - Report a MetaTrader MQL program cut inside its three-byte `EX-` or `EX5` magic as truncated.

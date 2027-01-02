@@ -295,15 +295,15 @@ class SwfTags {
         const index = this.#doAbcIndex++;
         if (bytes.length >= 5) {
           const zero = bytes.indexOf(0, 4);
-          const rawName =
-            zero !== -1
-              ? decodeUtf8PreservingBomOrNull(bytes.subarray(4, zero))
-              : null;
+          if (zero === -1) break;
+          const rawName = decodeUtf8PreservingBomOrNull(
+            bytes.subarray(4, zero),
+          );
           const safeName =
             rawName && rawName.length > 0
               ? rawName.replace(/[^A-Za-z0-9_.-]/gu, "_")
               : `abc_${String(index).padStart(4, "0")}`;
-          const abcStart = zero !== -1 ? zero + 1 : 0;
+          const abcStart = zero + 1;
           this.#pushResource(
             `scripts/${safeName}_${String(index).padStart(4, "0")}.abc`,
             "actionscript-3",

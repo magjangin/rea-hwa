@@ -438,4 +438,14 @@ describe("SWF streaming decoder", () => {
       Buffer.compare(Buffer.from(parsed.value.resources[3]!.bytes), jpegBytes),
     ).toBe(0);
   });
+
+  it("skips a DoABC tag whose name has no null terminator", () => {
+    const bytes = swfMovie([
+      swfTag(82, Buffer.concat([Buffer.alloc(4), Buffer.from("unterminated")])),
+    ]);
+    const parsed = decode(bytes);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.resources).toEqual([]);
+  });
 });

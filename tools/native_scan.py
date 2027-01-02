@@ -29,7 +29,6 @@ import sys
 
 VERSION = "1.0"
 CPU_ARM64, CPU_X86_64 = 0x0100000C, 0x01000007
-RIP_MODRM_BYTES = bytes((0x05, 0x0D, 0x15, 0x1D, 0x25, 0x2D, 0x35, 0x3D))
 
 
 def die(msg, code=1):
@@ -92,7 +91,7 @@ class NativeBinary:
             die(f"지원하지 않는 PE 아키텍처입니다: 0x{machine:x}")
         self.fmt = "PE"
         opt = pe + 24
-        if opt + opt_sz > self.size:
+        if opt + opt_sz > self.size or opt_sz < 112:
             die("PE Optional Header가 잘렸습니다.")
         magic = struct.unpack_from("<H", mm, opt)[0]
         if magic != 0x20B:
@@ -100,10 +99,11 @@ class NativeBinary:
         self.base = struct.unpack_from("<Q", mm, opt + 24)[0]
         num_dd = struct.unpack_from("<I", mm, opt + 108)[0]
         dd_base = opt + 112
-        if num_dd > 1 and dd_base + 16 <= self.size:
+        dd_end = min(self.size, opt + opt_sz)
+        if num_dd > 1 and dd_base + 16 <= dd_end:
             self.import_dir = struct.unpack_from("<II", mm, dd_base + 8)
         pdata_dir = (0, 0)
-        if num_dd > 3 and dd_base + 32 <= self.size:
+        if num_dd > 3 and dd_base + 32 <= dd_end:
             pdata_dir = struct.unpack_from("<II", mm, dd_base + 24)
 
         sec_off = opt + opt_sz
@@ -164,6 +164,8 @@ class NativeBinary:
         if magic_be in (0xCAFEBABE, 0xCAFEBABF):
             n = struct.unpack_from(">I", mm, 4)[0]
             esz = 20 if magic_be == 0xCAFEBABE else 32
+            if n == 0 or n > 32 or 8 + n * esz > self.size:
+                die("Fat Mach-O 헤더가 손상되었습니다.")
             chosen = None
             for i in range(n):
                 pos = 8 + i * esz
@@ -266,14 +268,16 @@ def scan_x64_rip_xrefs(bin_img, target_rvas, opcodes_only=None, max_hits=500):
         for _, sva, _, foff, fsz, _ in bin_img.exec_sections():
             end = foff + fsz
             for prefix, kind in opcodes_only:
+                plen = len(prefix)
+                limit = end - plen - 4
                 pos = foff
-                while pos < end - 6:
+                while pos <= limit:
                     idx = mm.find(prefix, pos, end - 4)
-                    if idx == -1:
+                    if idx == -1 or idx > limit:
                         break
-                    disp = struct.unpack_from("<i", mm, idx + len(prefix))[0]
+                    disp = struct.unpack_from("<i", mm, idx + plen)[0]
                     insn_rva = sva + (idx - foff)
-                    next_rva = insn_rva + len(prefix) + 4
+                    next_rva = insn_rva + plen + 4
                     tgt = next_rva + disp
                     if tgt in target_set:
                         hits.append((insn_rva, tgt, kind))
@@ -288,18 +292,17 @@ def scan_x64_rip_xrefs(bin_img, target_rvas, opcodes_only=None, max_hits=500):
     #            8D <modrm_rip> <disp32>         (32-bit lea)
     lea_mov_re = re.compile(rb"[\x48\x4c]?[\x8d\x8b][\x05\x0d\x15\x1d\x25\x2d\x35\x3d]")
     for _, sva, _, foff, fsz, _ in bin_img.exec_sections():
-        chunk = mm[foff:foff + fsz]
-        for m in lea_mov_re.finditer(chunk):
-            s = m.start()
+        end = foff + fsz
+        for m in lea_mov_re.finditer(mm, foff, end):
             e = m.end()
-            if e + 4 > fsz:
+            if e + 4 > end:
                 continue
-            disp = struct.unpack_from("<i", chunk, e)[0]
-            insn_rva = sva + s
-            next_rva = sva + e + 4
+            disp = struct.unpack_from("<i", mm, e)[0]
+            insn_rva = sva + (m.start() - foff)
+            next_rva = sva + (e - foff) + 4
             tgt = next_rva + disp
             if min_t <= tgt <= max_t and tgt in target_set:
-                op = chunk[e - 2]
+                op = mm[e - 2]
                 kind = "lea" if op == 0x8D else "mov"
                 hits.append((insn_rva, tgt, kind))
                 if max_hits and len(hits) >= max_hits:
@@ -318,36 +321,36 @@ def scan_arm64_adrp_xrefs(bin_img, target_rvas, max_hits=500):
 
     for _, sva, _, foff, fsz, _ in bin_img.exec_sections():
         n_insns = fsz // 4
-        data = mm[foff:foff + n_insns * 4]
-        for i in range(n_insns):
-            w = struct.unpack_from("<I", data, i * 4)[0]
-            # ADRP: bit31=1, bits[28:24]=10000 -> (w & 0x9F000000) == 0x90000000
-            if (w & 0x9F000000) != 0x90000000:
-                continue
-            immlo = (w >> 29) & 0x3
-            immhi = (w >> 5) & 0x7FFFF
-            imm = (immhi << 2) | immlo
-            if imm & (1 << 20):
-                imm -= (1 << 21)
-            pc = sva + i * 4
-            page = (pc & ~0xFFF) + (imm << 12)
-            if page not in target_pages:
-                continue
-            rd = w & 0x1F
-            # 뒤 최대 8개 명령어에서 ADD X?, Xrd, #imm12 확인
-            for j in range(i + 1, min(n_insns, i + 9)):
-                w2 = struct.unpack_from("<I", data, j * 4)[0]
-                # ADD (immediate, 64-bit): (w2 & 0xFFC00000) == 0x91000000
-                if (w2 & 0xFFC00000) == 0x91000000:
-                    rn = (w2 >> 5) & 0x1F
-                    if rn == rd:
-                        imm12 = (w2 >> 10) & 0xFFF
-                        tgt = page + imm12
-                        if tgt in target_set:
-                            hits.append((pc, tgt, "adrp+add"))
-                            if max_hits and len(hits) >= max_hits:
-                                return hits
-                            break
+        with memoryview(mm) as mv, mv[foff:foff + n_insns * 4] as sub, sub.cast("I") as words:
+            for i in range(n_insns):
+                w = words[i]
+                # ADRP: bit31=1, bits[28:24]=10000 -> (w & 0x9F000000) == 0x90000000
+                if (w & 0x9F000000) != 0x90000000:
+                    continue
+                immlo = (w >> 29) & 0x3
+                immhi = (w >> 5) & 0x7FFFF
+                imm = (immhi << 2) | immlo
+                if imm & (1 << 20):
+                    imm -= (1 << 21)
+                pc = sva + i * 4
+                page = (pc & ~0xFFF) + (imm << 12)
+                if page not in target_pages:
+                    continue
+                rd = w & 0x1F
+                # 뒤 최대 8개 명령어에서 ADD X?, Xrd, #imm12 확인
+                for j in range(i + 1, min(n_insns, i + 9)):
+                    w2 = words[j]
+                    # ADD (immediate, 64-bit): (w2 & 0xFFC00000) == 0x91000000
+                    if (w2 & 0xFFC00000) == 0x91000000:
+                        rn = (w2 >> 5) & 0x1F
+                        if rn == rd:
+                            imm12 = (w2 >> 10) & 0xFFF
+                            tgt = page + imm12
+                            if tgt in target_set:
+                                hits.append((pc, tgt, "adrp+add"))
+                                if max_hits and len(hits) >= max_hits:
+                                    return hits
+                                break
     return hits
 
 
@@ -365,23 +368,24 @@ def find_strings_in_data(bin_img, pattern, ignore_case=False, include_utf16=True
     utf16_re = re.compile(rb"(?:[\x20-\x7e]\x00){4,128}\x00\x00")
 
     found = {}  # rva -> (encoding, text)
+    mm = bin_img.mm
     for _, sva, _, foff, fsz, _ in bin_img.data_sections():
-        blob = bin_img.mm[foff:foff + fsz]
-        for m in ascii_re.finditer(blob):
+        end = foff + fsz
+        for m in ascii_re.finditer(mm, foff, end):
             s = m.group()[:-1].decode("ascii", errors="ignore")
             if rx.search(s):
-                rva = sva + m.start()
+                rva = sva + (m.start() - foff)
                 found[rva] = ("ascii", s)
-                if len(found) >= max_strings:
+                if max_strings and len(found) >= max_strings:
                     return found
         if include_utf16:
-            for m in utf16_re.finditer(blob):
+            for m in utf16_re.finditer(mm, foff, end):
                 s = m.group()[:-2].decode("utf-16le", errors="ignore")
                 if rx.search(s):
-                    rva = sva + m.start()
+                    rva = sva + (m.start() - foff)
                     if rva not in found:
                         found[rva] = ("utf16le", s)
-                        if len(found) >= max_strings:
+                        if max_strings and len(found) >= max_strings:
                             return found
     return found
 
@@ -485,7 +489,11 @@ def parse_pe_imports(img):
                 fn_name = f"Ordinal#{entry & 0xFFFF}"
             else:
                 hint_off = img.rva_to_offset(entry & 0x7FFFFFFF)
-                fn_name = img.read_cstr(hint_off + 2) if hint_off is not None else f"RVA_0x{entry:x}"
+                fn_name = (
+                    img.read_cstr(hint_off + 2)
+                    if hint_off is not None and hint_off + 2 < img.size
+                    else f"RVA_0x{entry:x}"
+                )
             results.append({"dll": dll_name, "name": fn_name, "iat_rva": iat_rva})
             idx += 1
     return results
@@ -582,78 +590,101 @@ def cmd_rtti(args):
         td_map = {}  # td_rva -> (raw_name, clean_name)
 
         for _, sva, _, foff, fsz, _ in img.data_sections():
-            blob = mm[foff:foff + fsz]
-            for m in rtti_re.finditer(blob):
+            end = foff + fsz
+            for m in rtti_re.finditer(mm, foff, end):
                 raw_name = m.group()[:-1].decode("ascii", errors="ignore")
                 clean = demangle_msvc_simple(raw_name)
                 if rx and not (rx.search(clean) or rx.search(raw_name)):
                     continue
-                name_rva = sva + m.start()
+                name_rva = sva + (m.start() - foff)
                 if name_rva >= 0x10:
                     td_rva = name_rva - 0x10
                     td_map[td_rva] = (raw_name, clean)
-                    if len(td_map) >= args.limit:
+                    if args.limit and len(td_map) >= args.limit:
                         break
-            if len(td_map) >= args.limit:
+            if args.limit and len(td_map) >= args.limit:
                 break
 
         # 2단계: CompleteObjectLocator (x64: signature=1, offset, cdOffset, pTypeDescriptor(RVA), pClassDescriptor(RVA), pSelf(RVA))
-        col_by_td = {td: [] for td in td_map}
         col_va_to_td = {}
         if td_map:
-            td_bytes_map = {struct.pack("<I", td_rva): td_rva for td_rva in td_map}
+            td_set = set(td_map)
             for _, sva, _, foff, fsz, _ in img.data_sections():
-                blob = mm[foff:foff + fsz]
-                for td_bytes, td_rva in td_bytes_map.items():
-                    pos = 0
-                    while True:
-                        idx = blob.find(td_bytes, pos)
-                        if idx == -1:
-                            break
-                        pos = idx + 1
-                        # pTypeDescriptor는 COL + 12 위치
-                        col_off = idx - 12
-                        if col_off < 0 or col_off + 24 > fsz:
-                            continue
-                        sig, off_v, cd_off, p_td, p_cd, p_self = struct.unpack_from("<IIIIII", blob, col_off)
-                        col_rva = sva + col_off
-                        if sig == 1 and p_td == td_rva and p_self == col_rva:
-                            col_by_td[td_rva].append(col_rva)
-                            col_va_to_td[img.base + col_rva] = (td_rva, col_rva)
+                end = foff + fsz
+                if len(td_map) <= 4 or (foff & 3) != 0:
+                    for td_rva in td_set:
+                        needle = struct.pack("<I", td_rva)
+                        pos = foff
+                        while True:
+                            idx = mm.find(needle, pos, end)
+                            if idx == -1:
+                                break
+                            pos = idx + 1
+                            col_abs = idx - 12
+                            if col_abs < foff or col_abs + 24 > end:
+                                continue
+                            sig, _, _, p_td, _, p_self = struct.unpack_from("<IIIIII", mm, col_abs)
+                            col_rva = sva + (col_abs - foff)
+                            if sig == 1 and p_td == td_rva and p_self == col_rva:
+                                col_va_to_td[img.base + col_rva] = (td_rva, col_rva)
+                else:
+                    n_u32 = fsz // 4
+                    with memoryview(mm) as mv, mv[foff:foff + n_u32 * 4] as sub, sub.cast("I") as arr:
+                        for j in range(3, n_u32 - 2):
+                            val = arr[j]
+                            if val not in td_set:
+                                continue
+                            if arr[j - 3] != 1:
+                                continue
+                            col_off = (j - 3) * 4
+                            col_rva = sva + col_off
+                            if arr[j + 2] == col_rva:
+                                col_va_to_td[img.base + col_rva] = (val, col_rva)
 
         # 3단계: vtable[-1] == COL VA 검색 -> vtable 시작 RVA 및 가상 함수 목록 추출
         vtables_by_td = {td: [] for td in td_map}
         if col_va_to_td:
             for _, sva, _, foff, fsz, _ in img.data_sections():
-                blob = mm[foff:foff + fsz]
-                for col_va, (td_rva, col_rva) in col_va_to_td.items():
-                    needle = struct.pack("<Q", col_va)
-                    pos = 0
-                    while True:
-                        idx = blob.find(needle, pos)
-                        if idx == -1:
+                end = foff + fsz
+                hits = []
+                if len(col_va_to_td) <= 4 or (foff & 7) != 0:
+                    for col_va, info in col_va_to_td.items():
+                        needle = struct.pack("<Q", col_va)
+                        pos = foff
+                        while True:
+                            idx = mm.find(needle, pos, end)
+                            if idx == -1:
+                                break
+                            pos = idx + 8
+                            hits.append((idx, info))
+                else:
+                    n_u64 = fsz // 8
+                    with memoryview(mm) as mv, mv[foff:foff + n_u64 * 8] as sub, sub.cast("Q") as arr:
+                        for j in range(n_u64):
+                            info = col_va_to_td.get(arr[j])
+                            if info is not None:
+                                hits.append((foff + j * 8, info))
+                for idx, (td_rva, col_rva) in hits:
+                    vt_abs = idx + 8
+                    vt_rva = sva + (vt_abs - foff)
+                    # vtable 엔트리(실행 섹션 포인터) 최대 16개 읽기
+                    funcs = []
+                    for k in range(16):
+                        if vt_abs + (k + 1) * 8 > end:
                             break
-                        pos = idx + 8
-                        vt_off = idx + 8
-                        vt_rva = sva + vt_off
-                        # vtable 엔트리(실행 섹션 포인터) 최대 16개 읽기
-                        funcs = []
-                        for k in range(16):
-                            if vt_off + (k + 1) * 8 > fsz:
-                                break
-                            ptr = struct.unpack_from("<Q", blob, vt_off + k * 8)[0]
-                            if ptr < img.base:
-                                break
-                            fn_rva = ptr - img.base
-                            if not img.is_exec_rva(fn_rva):
-                                break
-                            funcs.append(f"0x{fn_rva:x}")
-                        if funcs:
-                            vtables_by_td[td_rva].append({
-                                "vtable_rva": f"0x{vt_rva:x}",
-                                "col_rva": f"0x{col_rva:x}",
-                                "methods": funcs,
-                            })
+                        ptr = struct.unpack_from("<Q", mm, vt_abs + k * 8)[0]
+                        if ptr < img.base:
+                            break
+                        fn_rva = ptr - img.base
+                        if not img.is_exec_rva(fn_rva):
+                            break
+                        funcs.append(f"0x{fn_rva:x}")
+                    if funcs:
+                        vtables_by_td[td_rva].append({
+                            "vtable_rva": f"0x{vt_rva:x}",
+                            "col_rva": f"0x{col_rva:x}",
+                            "methods": funcs,
+                        })
 
         items = []
         for td_rva, (raw_name, clean) in sorted(td_map.items(), key=lambda kv: kv[1][1]):

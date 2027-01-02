@@ -36,10 +36,6 @@ def die(msg, code=1):
     sys.exit(code)
 
 
-def note(msg):
-    print(f"[aob_scan] {msg}", file=sys.stderr)
-
-
 def need_capstone():
     try:
         import capstone  # noqa: F401
@@ -97,13 +93,15 @@ class BinaryImage:
             die(f"지원하지 않는 PE 아키텍처입니다: 0x{machine:x}")
         self.fmt = "PE"
         opt = pe + 24
-        if opt + opt_sz > self.size:
+        if opt + opt_sz > self.size or opt_sz < 2:
             die("PE Optional Header가 잘렸습니다.")
         magic = struct.unpack_from("<H", mm, opt)[0]
-        if magic == 0x20B:
+        if magic == 0x20B and opt_sz >= 32:
             self.base = struct.unpack_from("<Q", mm, opt + 24)[0]
-        elif magic == 0x10B:
+        elif magic == 0x10B and opt_sz >= 32:
             self.base = struct.unpack_from("<I", mm, opt + 28)[0]
+        else:
+            die("PE Optional Header가 손상되었거나 지원하지 않는 형식입니다.")
         sec_off = opt + opt_sz
         for i in range(nsec):
             off = sec_off + i * 40
@@ -128,14 +126,15 @@ class BinaryImage:
         e_phoff = struct.unpack_from("<Q", mm, 0x20)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", mm, 0x36)
         # PT_LOAD 세그먼트를 섹션처럼 매핑
-        for i in range(e_phnum):
-            off = e_phoff + i * e_phentsize
-            if off + 56 > self.size:
-                break
-            p_type, p_flags, p_offset, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from("<IIQQQQQQ", mm, off)
-            if p_type == 1 and p_filesz > 0 and p_offset < self.size:
-                is_exec = bool(p_flags & 1)
-                self.sections.append((f"LOAD_{i}", p_vaddr, p_memsz, p_offset, min(p_filesz, self.size - p_offset), is_exec))
+        if e_phentsize >= 56:
+            for i in range(e_phnum):
+                off = e_phoff + i * e_phentsize
+                if off + 56 > self.size:
+                    break
+                p_type, p_flags, p_offset, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from("<IIQQQQQQ", mm, off)
+                if p_type == 1 and p_filesz > 0 and p_offset < self.size:
+                    is_exec = bool(p_flags & 1)
+                    self.sections.append((f"LOAD_{i}", p_vaddr, p_memsz, p_offset, min(p_filesz, self.size - p_offset), is_exec))
         # 프로그램 헤더가 없는 미니 테스트 ELF 폴백
         if not self.sections:
             self.sections.append(("RAW", 0, self.size, 0, self.size, True))
@@ -186,7 +185,7 @@ class BinaryImage:
             cmd, cmdsize = struct.unpack_from("<II", mm, pos)
             if cmdsize < 8 or pos + cmdsize > self.size:
                 break
-            if cmd == 0x19:  # LC_SEGMENT_64
+            if cmd == 0x19 and cmdsize >= 72:  # LC_SEGMENT_64
                 segname, vmaddr, vmsize, fileoff, filesize, maxprot, initprot, nsects, _ = struct.unpack_from(
                     "<16sQQQQIIII", mm, pos + 8
                 )
@@ -265,7 +264,13 @@ def lookup_method_owner(rva, sorted_rvas, by_rva):
 
 def resolve_target_rva(rva_arg, script_json_path, method_arg):
     if rva_arg is not None:
-        return int(rva_arg, 0), None
+        try:
+            rva = int(rva_arg, 0)
+        except ValueError:
+            die(f"RVA 형식이 잘못되었습니다: {rva_arg} (예: 0x104000)")
+        if rva < 0:
+            die(f"RVA 값은 음수일 수 없습니다: {rva_arg}")
+        return rva, None
     if not script_json_path or not method_arg:
         die("--rva 또는 (--script-json + --method)를 지정하세요.")
     _, _, by_name = load_script_methods(script_json_path)
@@ -335,11 +340,13 @@ def scan_pattern_in_ranges(mm, pat, ranges, max_hits=100):
         if b is not None and not (anchor_off <= i < anchor_off + len(anchor))
     ]
     hits = []
+    alen = len(anchor)
     for start, end, sec_rva in ranges:
         pos = start + anchor_off
         limit = end - (plen - anchor_off) + 1
+        find_end = end - (plen - anchor_off - alen)
         while pos < limit:
-            found = mm.find(anchor, pos, end)
+            found = mm.find(anchor, pos, find_end)
             if found == -1:
                 break
             cand = found - anchor_off
@@ -425,6 +432,8 @@ def mask_instruction_arm64(insn):
 
 
 def generate_unique_aob(img, rva, min_bytes=16, max_bytes=64, mask_all_disp=False, scan_all=False):
+    if min_bytes <= 0 or max_bytes < min_bytes:
+        die(f"--min-bytes({min_bytes})는 1 이상이고 --max-bytes({max_bytes}) 이하 여야 합니다.")
     cs = need_capstone()
     foff = img.rva_to_offset(rva)
     if foff is None:
@@ -695,7 +704,7 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(output + "\n")
-        note(f"저장 완료: {args.out}")
+        print(f"[aob_scan] 저장 완료: {args.out}", file=sys.stderr)
     else:
         print(output)
 

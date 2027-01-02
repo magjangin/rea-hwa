@@ -12,11 +12,15 @@ const CANDIDATES =
     ? [["python"], ["py", "-3"], ["python3"]]
     : [["python3"], ["python"]];
 
+const MAX_TIMER_MS = 2_147_483_647;
+
 export function runPython(scriptName, label, args = process.argv.slice(2)) {
   const script = join(here, scriptName);
   const envTimeout = Number(process.env.REA_TOOL_TIMEOUT_SEC || "0");
   const timeoutMs =
-    Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout * 1000 : 0;
+    Number.isFinite(envTimeout) && envTimeout > 0
+      ? Math.min(envTimeout * 1000, MAX_TIMER_MS)
+      : 0;
 
   const attempt = (index) => {
     const [cmd, ...prefix] = CANDIDATES[index];
@@ -26,6 +30,7 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
       windowsHide: true,
     });
     let timedOut = false;
+    let settled = false;
     const timer =
       timeoutMs > 0
         ? setTimeout(() => {
@@ -55,6 +60,8 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
           }, timeoutMs)
         : null;
     child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
       if (timer) clearTimeout(timer);
       if (err.code === "ENOENT" && index + 1 < CANDIDATES.length) {
         attempt(index + 1);
@@ -65,6 +72,8 @@ export function runPython(scriptName, label, args = process.argv.slice(2)) {
       process.exit(1);
     });
     child.on("close", (code, signal) => {
+      if (settled) return;
+      settled = true;
       if (timer) clearTimeout(timer);
       if (timedOut) {
         process.exit(124);

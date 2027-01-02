@@ -87,8 +87,13 @@ def parse_jobs(args):
             if not isinstance(item, dict) or "tool" not in item:
                 die(f"작업 #{i}에 'tool' 필드가 없습니다.")
             tname, tpath = resolve_tool_path(item["tool"])
-            targs = [str(a) for a in item.get("args", [])]
+            raw_args = item.get("args", [])
+            if not isinstance(raw_args, list):
+                die(f"작업 #{i}의 'args'는 배열([])이어야 합니다.")
+            targs = [str(a) for a in raw_args]
             raw_timeout = item.get("timeout", args.timeout)
+            if isinstance(raw_timeout, bool):
+                die(f"작업 #{i}의 timeout은 0보다 큰 유한수여야 합니다: {raw_timeout}")
             try:
                 timeout = float(raw_timeout)
             except (TypeError, ValueError):

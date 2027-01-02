@@ -218,6 +218,15 @@ class Il2cppMetaTests(TempDirCase):
         info2 = json.loads(r.stdout)
         self.assertEqual(info2["obfuscation_probes"]["shifted_magic"]["offset"], "0x10")
 
+    def test_rejects_negative_limit_and_min_len(self):
+        meta = self.write("m.dat", build_global_metadata(["hello"], ["World"], version=29))
+        r = run("il2cpp_meta.py", "strings", "--meta", meta, "--limit", "-1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--limit", r.stderr)
+        r2 = run("il2cpp_meta.py", "symbols", "--meta", meta, "--min-len", "-1")
+        self.assertEqual(r2.returncode, 1)
+        self.assertIn("--min-len", r2.stderr)
+
 
 # ───────────────────────── aob_scan ─────────────────────────
 
@@ -282,6 +291,16 @@ class AobScanTests(TempDirCase):
         self.assertEqual(ver["verdict"], "matched_unique")
         self.assertEqual(ver["new_matches"][0]["rva"], "0x1040")
         self.assertEqual(ver["new_matches"][0]["delta"], 0x40)
+
+    def test_rejects_invalid_rva_and_byte_bounds(self):
+        pe = self.write("t.dll", build_rich_pe(b"\xC3", b"\x00" * 0x100))
+        r = run("aob_scan.py", "make", "--binary", pe, "--rva", "bad_rva")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("RVA 형식이 잘못되었습니다", r.stderr)
+        if HAVE_CAPSTONE:
+            r2 = run("aob_scan.py", "make", "--binary", pe, "--rva", "0x1000", "--min-bytes", "32", "--max-bytes", "16")
+            self.assertEqual(r2.returncode, 1)
+            self.assertIn("--min-bytes", r2.stderr)
 
 
 # ───────────────────────── native_scan ─────────────────────────
@@ -362,6 +381,37 @@ class NativeScanTests(TempDirCase):
         self.assertEqual(cls["vtables"][0]["vtable_rva"], "0x2288")
         self.assertEqual(cls["vtables"][0]["methods"], ["0x1000", "0x1040"])
 
+    def test_rtti_single_pass_handles_more_than_four_classes(self):
+        base = 0x180000000
+        rdata = bytearray(0x600)
+        text = bytearray(0x200)
+        text[0] = 0xC3
+        for i in range(6):
+            td_off = i * 0x40
+            name = f".?AVClass{i}@@\x00".encode("ascii")
+            rdata[td_off + 0x10:td_off + 0x10 + len(name)] = name
+            col_off = 0x200 + i * 0x20
+            col_rva = 0x2000 + col_off
+            struct.pack_into("<IIIIII", rdata, col_off, 1, 0, 0, 0x2000 + td_off, 0, col_rva)
+            vt_off = 0x300 + i * 0x10
+            struct.pack_into("<QQ", rdata, vt_off, base + col_rva, base + 0x1000)
+
+        pe = self.write("many_rtti.exe", build_rich_pe(bytes(text), bytes(rdata)))
+        r = run("native_scan.py", "rtti", "--binary", pe, "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rt = json.loads(r.stdout)
+        self.assertEqual(rt["count"], 6)
+        for cls in rt["classes"]:
+            self.assertEqual(len(cls["vtables"]), 1)
+            self.assertEqual(cls["vtables"][0]["methods"], ["0x1000"])
+
+    def test_rejects_corrupt_fat_macho(self):
+        bad = struct.pack(">II", 0xCAFEBABE, 0x00000037) + b"\x00" * 64
+        p = self.write("bad.class", bad)
+        r = run("native_scan.py", "strings-xref", "--binary", p, "--pattern", "test")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Fat Mach-O", r.stderr)
+
 
 # ───────────────────────── tool_batch ─────────────────────────
 
@@ -397,6 +447,21 @@ class ToolBatchTests(TempDirCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("timeout", r.stderr)
 
+    def test_rejects_bool_timeout_and_non_list_args(self):
+        jobs_bool = self.write("bool_jobs.json", json.dumps([
+            {"id": "bad", "tool": "il2cpp_meta.py", "args": ["--version"], "timeout": True},
+        ]))
+        r = run("tool_batch.py", "--jobs", jobs_bool)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("timeout", r.stderr)
+
+        jobs_str = self.write("str_args.json", json.dumps([
+            {"id": "bad", "tool": "il2cpp_meta.py", "args": "--version"},
+        ]))
+        r2 = run("tool_batch.py", "--jobs", jobs_str)
+        self.assertEqual(r2.returncode, 1)
+        self.assertIn("args", r2.stderr)
+
 
 # ───────────────────────── Node wrappers ─────────────────────────
 
@@ -407,6 +472,16 @@ class NewWrapperTests(unittest.TestCase):
             r = run_node(mjs, "--version")
             self.assertEqual(r.returncode, 0, f"{mjs}: {r.stderr}")
             self.assertIn("1.0", r.stdout)
+
+    def test_wrapper_clamps_huge_timeout_env(self):
+        import os
+        env = {**os.environ, "REA_TOOL_TIMEOUT_SEC": "1000000000"}
+        r = subprocess.run(
+            [NODE, str(TOOLS / "il2cpp-meta.mjs"), "--version"],
+            capture_output=True, text=True, encoding="utf-8", env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("1.0", r.stdout)
 
 
 if __name__ == "__main__":

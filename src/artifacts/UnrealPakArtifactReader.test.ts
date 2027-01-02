@@ -140,6 +140,22 @@ describe("UnrealPakArtifactReader", () => {
     expect(entries).toEqual([]);
   });
 
+  it("detects encrypted index flag in v9 footers", async () => {
+    const base = buildUnrealPak({ version: 9, encryptedIndex: true });
+    const frozenByte = Buffer.from([0]);
+    const head = base.subarray(0, base.length - 160);
+    const slots = base.subarray(base.length - 160);
+    const pakPath = makeTempFile(
+      "enc-v9.pak",
+      Buffer.concat([head, frozenByte, slots]),
+    );
+    const { entries, coverage } = await collectEntriesWithCoverage(
+      new UnrealPakArtifactReader(pakPath),
+    );
+    expect(coverage[0]?.status).toBe("unknown");
+    expect(entries).toEqual([]);
+  });
+
   it("reports unknown coverage for v10+ encoded directory indexes", async () => {
     const pakPath = makeTempFile("v11.pak", buildUnrealPak({ version: 11 }));
     const { coverage } = await collectEntriesWithCoverage(

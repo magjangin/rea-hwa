@@ -153,6 +153,27 @@ class PeSliceTests(TempDirCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("PE 파일이 아닙니다", r.stderr)
 
+    def test_rejects_invalid_rva_range_and_max_functions(self):
+        dll = self.make_dll()
+        out = str(self.tmp / "x.dll")
+        r = run("pe_slice.py", "--dll", dll, "--rva", "0x1020-0x1000", "--out", out)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("범위가 잘못됐습니다", r.stderr)
+        r2 = run("pe_slice.py", "--dll", dll, "--rva", "0x1000", "--max-functions", "0", "--out", out)
+        self.assertEqual(r2.returncode, 1)
+        self.assertIn("--max-functions", r2.stderr)
+
+    def test_page_clamps_truncated_section_raw_data(self):
+        pe_bytes = bytearray(build_pe(b"\xC3", [(0x1000, 0x1001)]))
+        opt = 0x58
+        sec = opt + 0xF0
+        struct.pack_into("<I", pe_bytes, sec + 16, 0x4000)
+        p = self.write("short_sec.dll", bytes(pe_bytes))
+        with pe_slice.Pe(p) as pe:
+            pg = pe.page(0x1000)
+            self.assertEqual(len(pg), pe_slice.PAGE)
+            self.assertEqual(pg[0], 0xC3)
+
 
 # ───────────────────────── il2cpp_asm ─────────────────────────
 
@@ -221,6 +242,22 @@ class Il2cppAsmTests(TempDirCase):
                 "--method", "A::B")
         self.assertEqual(r.returncode, 1)
         self.assertIn("잘렸습니다", r.stderr)
+
+    def test_skips_attribute_line_rva_comments(self):
+        elf = self.write("lib.so", build_elf(0x3E, {0x100: b"\x90\x90\xC3", 0x200: b"\xC3"}))
+        dc = self.write(
+            "dump.cs",
+            "\n".join([
+                "// RVA: 0x100 Offset: 0x100 VA: 0x100",
+                "\t[Attr] // RVA: 0x101 Offset: 0x101 VA: 0x101",
+                "// RVA: 0x200 Offset: 0x200 VA: 0x200",
+            ]),
+        )
+        sj = self.script_json([(0x100, "Cls$$A"), (0x200, "Cls$$B")])
+        r = run("il2cpp_asm.py", "--binary", elf, "--dump", dc, "--script-json", sj, "--method", "Cls::A")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("0x100 바이트 추정", r.stdout)
+        self.assertIn("ret", r.stdout)
 
 
 # ───────────────────────── il2cpp_scan ─────────────────────────
@@ -387,6 +424,16 @@ class Il2cppScanTests(TempDirCase):
         self.assertNotIn(0x999, dump.by_rva)
         self.assertEqual([(m.cls, m.name) for m in dump.by_rva[0x500]], [("List<System.Int32>", "Add")])
         self.assertEqual(dump.containing(0x510), 0x500)
+
+    def test_invalid_rva_and_offset_exit_cleanly(self):
+        elf = self.write("lib.so", build_code(0x3E, {0x100: X64_RET}))
+        dump = self.write("dump.cs", scan_dump([(0x100, "public void A()")]))
+        r = self.scan("callers", "--binary", elf, "--dump", dump, "--rva", "not_hex")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("잘못됐습니다", r.stderr)
+        r2 = self.scan("fields", "--binary", elf, "--dump", dump, "--class", "Cls", "--offset", "xyz")
+        self.assertEqual(r2.returncode, 1)
+        self.assertIn("잘못됐습니다", r2.stderr)
 
 
 # ───────────────────────── Node wrappers ─────────────────────────

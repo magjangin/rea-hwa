@@ -432,6 +432,11 @@ def main():
         p.set_defaults(func=fn)
 
     args = ap.parse_args()
+    if args.cmd in ("strings", "symbols"):
+        if args.min_len < 0:
+            die("--min-len은 0 이상이어야 합니다.")
+        if args.limit < 0:
+            die("--limit은 0 이상이어야 합니다 (0=무제한).")
     output = args.func(args)
 
     if args.out:

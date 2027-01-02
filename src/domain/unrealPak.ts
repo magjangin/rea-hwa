@@ -6,7 +6,7 @@ import { DEFAULT_ARTIFACT_MEMBER_COUNT } from "./artifactReaderLimits.js";
 /** Unreal Engine FPakInfo magic (`0x5A6F12E1`). */
 export const UNREAL_PAK_MAGIC = 0x5a6f12e1;
 /** Largest FPakInfo footer layout (v9 with bFrozenIndex + 5 compression names). */
-export const UNREAL_PAK_MAX_FOOTER_BYTES = 205;
+export const UNREAL_PAK_MAX_FOOTER_BYTES = 222;
 /** Smallest FPakInfo footer layout (v1-v3). */
 export const UNREAL_PAK_MIN_FOOTER_BYTES = 44;
 /** Bounded index read ceiling (64 MiB). */

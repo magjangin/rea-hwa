@@ -280,12 +280,13 @@ class Dump:
     def file_offset(self, rva):
         group = self.by_rva.get(rva)
         if group:
-            return group[0].offset
+            return group[0].offset if group[0].offset >= 0 else None
         i = bisect.bisect_right(self.methods, rva, key=lambda m: m.rva) - 1
         if i < 0:
             return None
         near = self.methods[i]
-        return rva + (near.offset - near.rva)
+        fo = rva + (near.offset - near.rva)
+        return fo if fo >= 0 else None
 
     def containing(self, rva):
         """rva를 품은 (것으로 추정되는) 메서드 시작 RVA, 없으면 None"""
@@ -339,7 +340,7 @@ def load_script_json(script_json):
         return {}, {}
     if not os.path.isfile(script_json):
         die(f"script.json이 없습니다: {script_json}")
-    with open(script_json, encoding="utf-8") as f:
+    with open(script_json, encoding="utf-8", errors="replace") as f:
         d = json.load(f)
     methods = {}
     for x in d.get("ScriptMethod", []):
@@ -361,7 +362,7 @@ class Target:
 
     def code(self, rva, end):
         fo = self.dump.file_offset(rva)
-        if fo is None:
+        if fo is None or fo < 0:
             return b""
         start = self.base_off + fo
         return self.blob[start:start + (end - rva)] if start < len(self.blob) else b""
@@ -407,39 +408,48 @@ def code_segments(t):
     """dump.cs의 (RVA - 파일 오프셋)이 같은 메서드끼리 묶은 [(파일 시작, 파일 끝, 차이)]"""
     groups = {}
     for m in t.dump.methods:
+        if m.offset < 0:
+            continue
         groups.setdefault(m.rva - m.offset, []).append(m)
     segs = []
+    limit = len(t.blob) - t.base_off
     for delta, ms in groups.items():
         lo = min(m.offset for m in ms)
         last = max(ms, key=lambda m: m.offset)
         hi = last.offset + (t.dump.end_of(last.rva, MAX_FUNC) - last.rva)
-        segs.append((lo, min(hi, len(t.blob) - t.base_off), delta))
+        hi = min(hi, limit)
+        if hi > lo:
+            segs.append((lo, hi, delta))
     return segs
 
 
 def scan_direct_branches(t, targets):
-    """[(호출 위치 RVA, 대상 RVA, 종류)] — 바이트 패턴으로 찾은 후보"""
+    """[(호출 위치 RVA, 대상 RVA, 종류)] — 바이트 패턴으로 찾은 후보 (zero-copy mmap 스캔)"""
     hits = []
     i32 = struct.Struct("<i")
     u32 = struct.Struct("<I")
+    blob = t.blob
+    x64_re = re.compile(rb"[\xE8\xE9]")
+    arm64_re = re.compile(rb"[\x14-\x17\x94-\x97]")
     for lo, hi, delta in code_segments(t):
-        region = t.blob[t.base_off + lo:t.base_off + hi]
+        start = t.base_off + lo
+        end = t.base_off + hi
         base = lo + delta
         if t.arch == "x64":
-            for m in re.finditer(rb"[\xE8\xE9]", region):
-                p = m.start()
-                if p + 5 > len(region):
+            for m in x64_re.finditer(blob, start, end):
+                abs_p = m.start()
+                if abs_p + 5 > end:
                     break
-                site = base + p
-                dest = site + 5 + i32.unpack_from(region, p + 1)[0]
+                site = base + (abs_p - start)
+                dest = site + 5 + i32.unpack_from(blob, abs_p + 1)[0]
                 if dest in targets:
-                    hits.append((site, dest, "call" if region[p] == 0xE8 else "jmp"))
+                    hits.append((site, dest, "call" if blob[abs_p] == 0xE8 else "jmp"))
         else:
-            for m in re.finditer(rb"[\x14-\x17\x94-\x97]", region):
-                p = m.start() - 3
+            for m in arm64_re.finditer(blob, start, end):
+                p = m.start() - start - 3
                 if p < 0 or (base + p) & 3:
                     continue
-                word = u32.unpack_from(region, p)[0]
+                word = u32.unpack_from(blob, start + p)[0]
                 imm = word & 0x3FFFFFF
                 if imm & 0x2000000:
                     imm -= 0x4000000
@@ -481,7 +491,12 @@ def cmd_callers(a):
             for m in t.dump.find_methods(q):
                 targets.setdefault(m.rva, m.label)
         for r in a.rva:
-            v = int(r, 16)
+            try:
+                v = int(r, 16)
+            except ValueError:
+                die(f"--rva 형식이 잘못됐습니다: {r} (16진수, 예: 0x104000)")
+            if v < 0:
+                die(f"--rva 값이 음수일 수 없습니다: {r}")
             targets.setdefault(v, t.dump.label_at(v) or f"sub_{v:X}")
         hits = scan_direct_branches(t, targets)
         verify = InstructionStarts(t) if t.arch == "x64" else None
@@ -590,7 +605,13 @@ def cmd_fields(a):
     with open_target(a.binary, a.dump, a.script_json, a.arch) as t:
         if a.offset:
             classes = t.dump.need_classes(a.cls)
-            field = Field(classes[0], f"+{a.offset}", "?", int(a.offset, 16), False)
+            try:
+                off_val = int(a.offset, 16)
+            except ValueError:
+                die(f"--offset 형식이 잘못됐습니다: {a.offset} (16진수, 예: 0x18)")
+            if off_val < 0:
+                die(f"--offset 값이 음수일 수 없습니다: {a.offset}")
+            field = Field(classes[0], f"+{a.offset}", "?", off_val, False)
         else:
             if not a.field:
                 die("--field 또는 --offset 을 지정해 주세요.")

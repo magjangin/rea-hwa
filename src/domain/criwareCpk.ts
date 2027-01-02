@@ -103,7 +103,13 @@ export const parseCriwareCpkTocEntries = (
     const extractSize = toSafeNumber(row.ExtractSize) ?? size;
     const relOffset = toSafeNumber(row.FileOffset) ?? 0;
     const absOffset = baseOffset + relOffset;
-    if (absOffset < 0 || absOffset + size > fileSize)
+    if (
+      size < 0 ||
+      extractSize < 0 ||
+      relOffset < 0 ||
+      absOffset < 0 ||
+      absOffset + size > fileSize
+    )
       throw malformedInput(
         "criware-cpk",
         `entry ${path} range exceeds CPK file`,

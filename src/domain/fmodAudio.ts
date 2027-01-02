@@ -257,18 +257,19 @@ export const parseFmodFsb5Samples = (
     tables.subarray(header.sampleHeadersSize, required),
     header,
   );
-  // A payload ends where the next higher offset starts, or at the blob end.
   const starts = [...new Set(parsed.map((sample) => sample.dataOffset))].sort(
     (a, b) => a - b,
   );
-  const endOf = (offset: number): number => {
-    const next = starts.find((start) => start > offset);
-    return next ?? header.dataSize;
-  };
+  const endByOffset = new Map<number, number>();
+  for (let i = 0; i < starts.length; i++) {
+    endByOffset.set(starts[i]!, starts[i + 1] ?? header.dataSize);
+  }
   return parsed.map((sample) => ({
     ...sample,
     name: names[sample.index] ?? null,
-    size: endOf(sample.dataOffset) - sample.dataOffset,
+    size:
+      (endByOffset.get(sample.dataOffset) ?? header.dataSize) -
+      sample.dataOffset,
   }));
 };
 
